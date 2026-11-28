@@ -285,6 +285,8 @@ executor.submit(() -> {
 
 **Errores de Oracle en formularios y servicios administrativos.** Los códigos conocidos se traducen a errores de negocio y se registran una sola vez como `WARN` con operación, código Oracle y tipo de respuesta; no se registra el texto interno de Oracle, datos personales ni respuestas del formulario. Los errores desconocidos se propagan sin registrarlos en los servicios y los registra una sola vez `GlobalExceptionHandler` como `ERROR` con su traza; la respuesta es genérica e incluye `correlationId` para facilitar el diagnóstico.
 
+**Capa responsable.** Los servicios registran una vez los rechazos de reglas de negocio y las traducciones Oracle; los controladores no vuelven a registrar esas mismas excepciones. El controlador registra solo validaciones que responde directamente antes de llamar al servicio (por ejemplo, un identificador inválido o un cuerpo requerido). Los fallos técnicos no se registran en los servicios: se propagan al manejador global, que escribe el único `ERROR` con la traza.
+
 **Niveles.**
 
 | Nivel | Cuándo |

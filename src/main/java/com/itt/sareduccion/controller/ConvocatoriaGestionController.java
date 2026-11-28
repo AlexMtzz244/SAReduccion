@@ -10,6 +10,8 @@ import java.util.List;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -34,6 +36,8 @@ import com.itt.sareduccion.service.ReglaNegocioException;
 @RequestMapping("/api/admin/convocatorias")
 @RequiereRol(AuthRole.ADMIN)
 public class ConvocatoriaGestionController {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ConvocatoriaGestionController.class);
 
     private final ConvocatoriaGestionService service;
 
@@ -87,7 +91,7 @@ public class ConvocatoriaGestionController {
         }
 
         if (idConvocatoria == null || idConvocatoria <= 0) {
-            return error(
+            return rechazoValidacion("consultar_convocatoria", "ID_CONVOCATORIA_INVALIDO",
                     HttpStatus.BAD_REQUEST,
                     "El identificador de la convocatoria no es valido.");
         }
@@ -133,7 +137,7 @@ public class ConvocatoriaGestionController {
         }
 
         if (body == null) {
-            return error(
+            return rechazoValidacion("crear_convocatoria", "CUERPO_REQUERIDO",
                     HttpStatus.BAD_REQUEST,
                     "Debe proporcionar los datos de la convocatoria.");
         }
@@ -182,11 +186,13 @@ public class ConvocatoriaGestionController {
         }
 
         if (idConvocatoria == null || idConvocatoria <= 0) {
-            return error(HttpStatus.BAD_REQUEST,
+            return rechazoValidacion("actualizar_convocatoria", "ID_CONVOCATORIA_INVALIDO",
+                    HttpStatus.BAD_REQUEST,
                     "El identificador de la convocatoria no es valido.");
         }
         if (body == null) {
-            return error(HttpStatus.BAD_REQUEST,
+            return rechazoValidacion("actualizar_convocatoria", "CUERPO_REQUERIDO",
+                    HttpStatus.BAD_REQUEST,
                     "Debe proporcionar los datos de la convocatoria.");
         }
 
@@ -220,7 +226,8 @@ public class ConvocatoriaGestionController {
             return error(HttpStatus.UNAUTHORIZED, "Acceso no autorizado.");
         }
         if (idConvocatoria == null || idConvocatoria <= 0) {
-            return error(HttpStatus.BAD_REQUEST,
+            return rechazoValidacion("listar_historial_convocatoria", "ID_CONVOCATORIA_INVALIDO",
+                    HttpStatus.BAD_REQUEST,
                     "El identificador de la convocatoria no es valido.");
         }
         return ResponseEntity.ok(service.listarHistorialConvocatoria(
@@ -257,6 +264,12 @@ public class ConvocatoriaGestionController {
         return ResponseEntity
                 .status(estado)
                 .body(respuesta);
+    }
+
+    private ResponseEntity<?> rechazoValidacion(String operacion, String motivo, HttpStatus estado,
+            String mensaje) {
+        LOG.warn("OPERACION_RECHAZADA operacion={} motivo={}", operacion, motivo);
+        return error(estado, mensaje);
     }
 
     public static class CrearConvocatoriaRequest {

@@ -134,13 +134,11 @@ public class FormularioSolicitudController {
 
     @ExceptionHandler(SolicitudNoEncontradaException.class)
     public ResponseEntity<ErrorRespuesta> noEncontrada(SolicitudNoEncontradaException exception) {
-        LOG.warn("ACCESO_DENEGADO solicitud no encontrada o ajena");
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorRespuesta("Solicitud no encontrada", null));
     }
 
     @ExceptionHandler(AccesoDenegadoException.class)
     public ResponseEntity<ErrorRespuesta> accesoDenegado(AccesoDenegadoException exception) {
-        LOG.warn("ACCESO_DENEGADO perfil no valido para el formulario");
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorRespuesta("Acceso no permitido", null));
     }
 

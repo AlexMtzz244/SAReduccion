@@ -49,7 +49,7 @@ public class FormularioSolicitudService {
     /** Formulario de un tipo solo si la convocatoria esta abierta para este solicitante. */
     public FormularioDetalle obtenerFormulario(SessionPrincipal principal, long idConvocatoria, int idTipoSolicitud) {
         ConvocatoriaFormulario.Tipo tipo = tipoDisponible(principal, idConvocatoria, Integer.valueOf(idTipoSolicitud));
-        return cargarFormulario(idConvocatoria, tipo.getIdTipoSolicitud().intValue());
+        return cargarFormulario(idConvocatoria, tipo.getIdTipoSolicitud().intValue(), "obtener_formulario");
     }
 
     public SolicitudConRespuestas misRespuestas(SessionPrincipal principal, long idSolicitud) {
@@ -63,21 +63,22 @@ public class FormularioSolicitudService {
     /** Envio inicial. Devuelve el id de la solicitud creada en estado PENDIENTE. */
     public long enviar(SessionPrincipal principal, EnvioSolicitudRequest request) {
         if (request == null || request.getIdConvocatoria() == null || request.getIdTipoSolicitud() == null) {
-            throw new ValidacionRespuestasException("Indique la convocatoria y el tipo de solicitud.",
-                    Collections.<ValidacionRespuestasException.ErrorCampo>emptyList());
+            throw validacion("enviar", "DATOS_REQUERIDOS",
+                    "Indique la convocatoria y el tipo de solicitud.");
         }
-        ConvocatoriaFormulario convocatoria = convocatoriaAbierta(principal, request.getIdConvocatoria());
+        ConvocatoriaFormulario convocatoria = convocatoriaAbierta(principal, request.getIdConvocatoria(), "enviar");
         ConvocatoriaFormulario.Tipo tipo = convocatoria.buscarTipo(request.getIdTipoSolicitud());
         if (tipo == null) {
-            throw new ReglaNegocioException("El tipo de solicitud no está disponible en esta convocatoria.");
+            throw rechazo("enviar", "TIPO_NO_DISPONIBLE",
+                    "El tipo de solicitud no está disponible en esta convocatoria.");
         }
         if (convocatoria.getIdSolicitud() != null) {
-            throw new ReglaNegocioException("Ya existe una solicitud para esta convocatoria. "
+            throw rechazo("enviar", "SOLICITUD_EXISTENTE", "Ya existe una solicitud para esta convocatoria. "
                     + "Si fue retirada, rechazada o cancelada, puede reenviarla.");
         }
 
         FormularioDetalle formulario = cargarFormulario(convocatoria.getIdConvocatoria().longValue(),
-                tipo.getIdTipoSolicitud().intValue());
+                tipo.getIdTipoSolicitud().intValue(), "enviar_solicitud");
         String json = validar(formulario, request);
         try {
             long id = repository.crearSolicitud(principal, convocatoria.getIdConvocatoria().longValue(),
@@ -92,13 +93,15 @@ public class FormularioSolicitudService {
 
     /** Prepara el reenvio: valida pertenencia, estado y plazo y devuelve datos para precargar. */
     public ReenvioPreparado prepararReenvio(SessionPrincipal principal, long idSolicitud) {
-        SolicitudConRespuestas actual = reenviable(principal, idSolicitud);
-        ConvocatoriaFormulario convocatoria = convocatoriaAbierta(principal, actual.getIdConvocatoria());
+        SolicitudConRespuestas actual = reenviable(principal, idSolicitud, "preparar_reenvio");
+        ConvocatoriaFormulario convocatoria = convocatoriaAbierta(principal, actual.getIdConvocatoria(),
+                "preparar_reenvio");
         if (convocatoria.buscarTipo(actual.getIdTipoSolicitud()) == null) {
-            throw new ReglaNegocioException("El tipo de solicitud ya no está disponible en esta convocatoria.");
+            throw rechazo("preparar_reenvio", "TIPO_NO_DISPONIBLE",
+                    "El tipo de solicitud ya no está disponible en esta convocatoria.");
         }
         FormularioDetalle formulario = cargarFormulario(convocatoria.getIdConvocatoria().longValue(),
-                actual.getIdTipoSolicitud().intValue());
+                actual.getIdTipoSolicitud().intValue(), "preparar_reenvio");
         LOG.info("REENVIO_PREPARADO idSolicitud={} rol={}", idSolicitud, principal.getRole());
         return new ReenvioPreparado(actual, convocatoria, formulario);
     }
@@ -109,18 +112,19 @@ public class FormularioSolicitudService {
      */
     public void reenviar(SessionPrincipal principal, long idSolicitud, EnvioSolicitudRequest request) {
         if (request == null || request.getIdTipoSolicitud() == null) {
-            throw new ValidacionRespuestasException("Indique el tipo de solicitud.",
-                    Collections.<ValidacionRespuestasException.ErrorCampo>emptyList());
+            throw validacion("reenviar_solicitud", "TIPO_REQUERIDO", "Indique el tipo de solicitud.");
         }
-        SolicitudConRespuestas actual = reenviable(principal, idSolicitud);
-        ConvocatoriaFormulario convocatoria = convocatoriaAbierta(principal, actual.getIdConvocatoria());
+        SolicitudConRespuestas actual = reenviable(principal, idSolicitud, "reenviar_solicitud");
+        ConvocatoriaFormulario convocatoria = convocatoriaAbierta(principal, actual.getIdConvocatoria(),
+                "reenviar_solicitud");
         ConvocatoriaFormulario.Tipo tipo = convocatoria.buscarTipo(request.getIdTipoSolicitud());
         if (tipo == null) {
-            throw new ReglaNegocioException("El tipo de solicitud no está disponible en esta convocatoria.");
+            throw rechazo("reenviar_solicitud", "TIPO_NO_DISPONIBLE",
+                    "El tipo de solicitud no está disponible en esta convocatoria.");
         }
 
         FormularioDetalle formulario = cargarFormulario(convocatoria.getIdConvocatoria().longValue(),
-                tipo.getIdTipoSolicitud().intValue());
+                tipo.getIdTipoSolicitud().intValue(), "reenviar_solicitud");
         String json = validar(formulario, request);
         try {
             repository.reenviarSolicitud(principal, idSolicitud, tipo.getIdTipoSolicitud().intValue(),
@@ -132,41 +136,45 @@ public class FormularioSolicitudService {
     }
 
     /** Solicitud propia en un estado que permite reenviarla (RECHAZADO, CANCELADO o RETIRADO). */
-    private SolicitudConRespuestas reenviable(SessionPrincipal principal, long idSolicitud) {
+    private SolicitudConRespuestas reenviable(SessionPrincipal principal, long idSolicitud, String operacion) {
         SolicitudConRespuestas actual = misRespuestas(principal, idSolicitud);
         Integer estatus = actual.getIdEstatusSolicitud();
         if (estatus == null || (estatus.intValue() != ESTATUS_RECHAZADO
                 && estatus.intValue() != ESTATUS_CANCELADO && estatus.intValue() != ESTATUS_RETIRADO)) {
-            throw new ReglaNegocioException(
+            throw rechazo(operacion, "ESTATUS_NO_PERMITE_REENVIO",
                     "Solo se pueden reenviar solicitudes retiradas, rechazadas o canceladas.");
         }
         return actual;
     }
 
-    private ConvocatoriaFormulario convocatoriaAbierta(SessionPrincipal principal, Long idConvocatoria) {
+    private ConvocatoriaFormulario convocatoriaAbierta(SessionPrincipal principal, Long idConvocatoria,
+            String operacion) {
         for (ConvocatoriaFormulario convocatoria : convocatoriasAbiertas(principal)) {
             if (convocatoria.getIdConvocatoria() != null && convocatoria.getIdConvocatoria().equals(idConvocatoria)) {
                 return convocatoria;
             }
         }
-        throw new ReglaNegocioException("El periodo de recepción de esta convocatoria no está abierto.");
+        throw rechazo(operacion, "CONVOCATORIA_CERRADA",
+                "El periodo de recepción de esta convocatoria no está abierto.");
     }
 
     private ConvocatoriaFormulario.Tipo tipoDisponible(SessionPrincipal principal, long idConvocatoria,
             Integer idTipoSolicitud) {
-        ConvocatoriaFormulario convocatoria = convocatoriaAbierta(principal, Long.valueOf(idConvocatoria));
+        ConvocatoriaFormulario convocatoria = convocatoriaAbierta(principal, Long.valueOf(idConvocatoria),
+                "obtener_formulario");
         ConvocatoriaFormulario.Tipo tipo = convocatoria.buscarTipo(idTipoSolicitud);
         if (tipo == null) {
-            throw new ReglaNegocioException("El tipo de solicitud no está disponible en esta convocatoria.");
+            throw rechazo("obtener_formulario", "TIPO_NO_DISPONIBLE",
+                    "El tipo de solicitud no está disponible en esta convocatoria.");
         }
         return tipo;
     }
 
-    private FormularioDetalle cargarFormulario(long idConvocatoria, int idTipoSolicitud) {
+    private FormularioDetalle cargarFormulario(long idConvocatoria, int idTipoSolicitud, String operacion) {
         try {
             return repository.obtenerFormulario(idConvocatoria, idTipoSolicitud);
         } catch (DataAccessException exception) {
-            throw traducir(exception, "obtener_formulario");
+            throw traducir(exception, operacion);
         }
     }
 
@@ -174,9 +182,21 @@ public class FormularioSolicitudService {
         try {
             return ValidadorRespuestas.validarYConstruirJson(formulario, request.getRespuestas());
         } catch (ValidacionRespuestasException exception) {
-            LOG.warn("VALIDACION_FALLIDA errores={}", exception.getErrores().size());
+            LOG.warn("VALIDACION_FALLIDA operacion=validar_respuestas errores={}",
+                    exception.getErrores().size());
             throw exception;
         }
+    }
+
+    private ReglaNegocioException rechazo(String operacion, String motivo, String mensaje) {
+        LOG.warn("OPERACION_RECHAZADA operacion={} motivo={}", operacion, motivo);
+        return new ReglaNegocioException(mensaje);
+    }
+
+    private ValidacionRespuestasException validacion(String operacion, String motivo, String mensaje) {
+        LOG.warn("VALIDACION_FALLIDA operacion={} motivo={}", operacion, motivo);
+        return new ValidacionRespuestasException(mensaje,
+                Collections.<ValidacionRespuestasException.ErrorCampo>emptyList());
     }
 
     private RuntimeException traducir(DataAccessException exception, String operacion) {

@@ -1,5 +1,7 @@
 package com.itt.sareduccion.controller;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -18,6 +20,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,6 +35,11 @@ import com.itt.sareduccion.security.WebSecurityConfig;
 import com.itt.sareduccion.service.ConvocatoriaGestionService;
 import com.itt.sareduccion.service.ConvocatoriaNoEncontradaException;
 import com.itt.sareduccion.service.ReglaNegocioException;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 class ConvocatoriaGestionControllerTest {
 
@@ -129,6 +137,45 @@ class ConvocatoriaGestionControllerTest {
                 .content(cuerpo))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("No se encontro la convocatoria solicitada."));
+    }
+
+    @Test
+    void registraUnaAdvertenciaPorCadaRechazoDeValidacionEnElControlador() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(ConvocatoriaGestionController.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+
+        MockHttpSession admin = sesion(new AuthenticatedPrincipal("SA01", "SA01", AuthRole.ADMIN));
+        String csrf = SessionAttributes.csrfToken(admin);
+        try {
+            mockMvc.perform(get("/api/admin/convocatorias/0").session(admin))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(post("/api/admin/convocatorias").session(admin)
+                    .header(SessionAttributes.CSRF_HEADER, csrf)
+                    .contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(put("/api/admin/convocatorias/900010").session(admin)
+                    .header(SessionAttributes.CSRF_HEADER, csrf)
+                    .contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(get("/api/admin/convocatorias/0/historial").session(admin))
+                    .andExpect(status().isBadRequest());
+
+            assertEquals(4, appender.list.size());
+            assertEquals(Level.WARN, appender.list.get(0).getLevel());
+            assertTrue(appender.list.get(0).getFormattedMessage()
+                    .contains("operacion=consultar_convocatoria motivo=ID_CONVOCATORIA_INVALIDO"));
+            assertTrue(appender.list.get(1).getFormattedMessage()
+                    .contains("operacion=crear_convocatoria motivo=CUERPO_REQUERIDO"));
+            assertTrue(appender.list.get(2).getFormattedMessage()
+                    .contains("operacion=actualizar_convocatoria motivo=CUERPO_REQUERIDO"));
+            assertTrue(appender.list.get(3).getFormattedMessage()
+                    .contains("operacion=listar_historial_convocatoria motivo=ID_CONVOCATORIA_INVALIDO"));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     private MockHttpSession sesion(AuthenticatedPrincipal principal) {

@@ -59,7 +59,8 @@ public class SolicitanteService {
     public PerfilSolicitante perfil(IdentidadSolicitante identidad) {
         try {
             return solicitanteRepository.perfil(identidad)
-                    .orElseThrow(() -> new ReglaNegocioException("No se encontro el perfil del solicitante"));
+                    .orElseThrow(() -> rechazo(identidad, "perfil", null, "PERFIL_NO_ENCONTRADO",
+                            "No se encontro el perfil del solicitante"));
         } catch (DataAccessException exception) {
             throw traducirError(identidad, "perfil", exception, "No se pudo consultar el perfil");
         }
@@ -141,19 +142,17 @@ public class SolicitanteService {
                 return item;
             }
         }
-        log.warn("solicitante.consulta tipo={} id={} solicitud={} resultado=NO_ENCONTRADA", identidad.getTipo(),
-                identidad.enmascarado(), idSolicitud);
-        throw new SolicitudNoEncontradaException();
+        throw noEncontrada(identidad, "consulta", idSolicitud);
     }
 
     public void retirar(IdentidadSolicitante identidad, long idSolicitud) {
         SolicitudPropia solicitud = propia(identidad, idSolicitud, "retirar");
         if (!puedeRetirar(solicitud)) {
-            log.warn("solicitante.retirar tipo={} id={} solicitud={} estatus={} resultado=RECHAZADO",
-                    identidad.getTipo(), identidad.enmascarado(), idSolicitud, solicitud.getIdEstatus());
-            throw new ReglaNegocioException(solicitud.isRecepcionAbierta()
-                    ? "Solo se pueden retirar solicitudes pendientes"
-                    : "El periodo de recepcion de la convocatoria ya termino");
+            boolean recepcionAbierta = solicitud.isRecepcionAbierta();
+            throw rechazo(identidad, "retirar", Long.valueOf(idSolicitud),
+                    recepcionAbierta ? "ESTATUS_NO_PERMITE_RETIRO" : "PLAZO_CERRADO",
+                    recepcionAbierta ? "Solo se pueden retirar solicitudes pendientes"
+                            : "El periodo de recepcion de la convocatoria ya termino");
         }
         try {
             solicitanteRepository.retirar(identidad, idSolicitud);
@@ -167,22 +166,25 @@ public class SolicitanteService {
     public void reenviar(IdentidadSolicitante identidad, long idSolicitud, Reenvio reenvio) {
         SolicitudPropia solicitud = propia(identidad, idSolicitud, "reenviar");
         if (!puedeReenviar(solicitud)) {
-            log.warn("solicitante.reenviar tipo={} id={} solicitud={} estatus={} resultado=RECHAZADO",
-                    identidad.getTipo(), identidad.enmascarado(), idSolicitud, solicitud.getIdEstatus());
-            throw new ReglaNegocioException(solicitud.isRecepcionAbierta()
-                    ? "Solo se pueden reenviar solicitudes retiradas, rechazadas o canceladas"
-                    : "El periodo de recepcion de la convocatoria ya termino");
+            boolean recepcionAbierta = solicitud.isRecepcionAbierta();
+            throw rechazo(identidad, "reenviar", Long.valueOf(idSolicitud),
+                    recepcionAbierta ? "ESTATUS_NO_PERMITE_REENVIO" : "PLAZO_CERRADO",
+                    recepcionAbierta ? "Solo se pueden reenviar solicitudes retiradas, rechazadas o canceladas"
+                            : "El periodo de recepcion de la convocatoria ya termino");
         }
         if (reenvio == null || reenvio.getIdTipoSolicitud() == null || reenvio.getIdFormulario() == null) {
-            throw new ReglaNegocioException("Indique el tipo de solicitud y el formulario");
+            throw rechazo(identidad, "reenviar", Long.valueOf(idSolicitud), "DATOS_REQUERIDOS",
+                    "Indique el tipo de solicitud y el formulario");
         }
         if (reenvio.getRespuestas() == null || reenvio.getRespuestas().isEmpty()) {
-            throw new ReglaNegocioException("Las respuestas del formulario son obligatorias");
+            throw rechazo(identidad, "reenviar", Long.valueOf(idSolicitud), "RESPUESTAS_REQUERIDAS",
+                    "Las respuestas del formulario son obligatorias");
         }
         if (!tipoDisponible(identidad, solicitud.getIdConvocatoria(), reenvio)) {
-            throw new ReglaNegocioException("El tipo de solicitud no esta disponible en la convocatoria");
+            throw rechazo(identidad, "reenviar", Long.valueOf(idSolicitud), "TIPO_NO_DISPONIBLE",
+                    "El tipo de solicitud no esta disponible en la convocatoria");
         }
-        String json = respuestasJson(reenvio.getRespuestas());
+        String json = respuestasJson(identidad, idSolicitud, reenvio.getRespuestas());
         try {
             solicitanteRepository.reenviar(identidad, idSolicitud, reenvio.getIdTipoSolicitud(),
                     reenvio.getIdFormulario(), json);
@@ -220,9 +222,7 @@ public class SolicitanteService {
                 return solicitud;
             }
         }
-        log.warn("solicitante.{} tipo={} id={} solicitud={} resultado=NO_ENCONTRADA", operacion,
-                identidad.getTipo(), identidad.enmascarado(), idSolicitud);
-        throw new SolicitudNoEncontradaException();
+        throw noEncontrada(identidad, operacion, idSolicitud);
     }
 
     private boolean tipoDisponible(IdentidadSolicitante identidad, Long idConvocatoria, Reenvio reenvio) {
@@ -237,11 +237,12 @@ public class SolicitanteService {
     }
 
     /** Arreglo JSON con el formato que espera {@code guardar_respuestas_completas}. */
-    private String respuestasJson(List<Respuesta> respuestas) {
+    private String respuestasJson(IdentidadSolicitante identidad, long idSolicitud, List<Respuesta> respuestas) {
         List<Map<String, Object>> filas = new ArrayList<Map<String, Object>>();
         for (Respuesta respuesta : respuestas) {
             if (respuesta == null || respuesta.getIdPregunta() == null) {
-                throw new ReglaNegocioException("Cada respuesta debe indicar su pregunta");
+                throw rechazo(identidad, "reenviar", Long.valueOf(idSolicitud), "PREGUNTA_REQUERIDA",
+                        "Cada respuesta debe indicar su pregunta");
             }
             String texto = respuesta.getTextoRespuesta();
             texto = texto == null || texto.trim().isEmpty() ? null : texto.trim();
@@ -256,12 +257,13 @@ public class SolicitanteService {
             filas.add(fila);
         }
         if (filas.isEmpty()) {
-            throw new ReglaNegocioException("Las respuestas del formulario son obligatorias");
+            throw rechazo(identidad, "reenviar", Long.valueOf(idSolicitud), "RESPUESTAS_REQUERIDAS",
+                    "Las respuestas del formulario son obligatorias");
         }
         try {
             return objectMapper.writeValueAsString(filas);
         } catch (JsonProcessingException exception) {
-            throw new ReglaNegocioException("Las respuestas no tienen un formato valido");
+            throw new IllegalStateException("No se pudieron serializar las respuestas de la solicitud", exception);
         }
     }
 
@@ -274,13 +276,19 @@ public class SolicitanteService {
             DataAccessException exception, String mensajeGenerico) {
         Integer codigo = codigoOracle(exception);
         if (codigo == null) {
-            log.error("solicitante.{} tipo={} id={} resultado=ERROR causa={}", operacion, identidad.getTipo(),
-                    identidad.enmascarado(), exception.getClass().getSimpleName());
             return exception;
         }
         int ora = Math.abs(codigo.intValue());
-        log.warn("solicitante.{} tipo={} id={} resultado=RECHAZADO_ORACLE ora={}", operacion, identidad.getTipo(),
-                identidad.enmascarado(), ora);
+        RuntimeException traducida = traducirCodigoOracle(ora, mensajeGenerico);
+        if (traducida == null) {
+            return exception;
+        }
+        log.warn("solicitante.{} tipo={} id={} resultado=RECHAZADO_ORACLE ora={} respuesta={}", operacion,
+                identidad.getTipo(), identidad.enmascarado(), ora, traducida.getClass().getSimpleName());
+        return traducida;
+    }
+
+    private RuntimeException traducirCodigoOracle(int ora, String mensajeGenerico) {
         switch (ora) {
             case 20858:
             case 20861:
@@ -306,7 +314,21 @@ public class SolicitanteService {
         if (ora >= 20801 && ora <= 20887) {
             return new ReglaNegocioException(mensajeGenerico);
         }
-        return exception;
+        return null;
+    }
+
+    private ReglaNegocioException rechazo(IdentidadSolicitante identidad, String operacion, Long idSolicitud,
+            String motivo, String mensaje) {
+        log.warn("solicitante.{} tipo={} id={} solicitud={} resultado=RECHAZADO motivo={}", operacion,
+                identidad.getTipo(), identidad.enmascarado(), idSolicitud, motivo);
+        return new ReglaNegocioException(mensaje);
+    }
+
+    private SolicitudNoEncontradaException noEncontrada(IdentidadSolicitante identidad, String operacion,
+            long idSolicitud) {
+        log.warn("solicitante.{} tipo={} id={} solicitud={} resultado=NO_ENCONTRADA", operacion,
+                identidad.getTipo(), identidad.enmascarado(), idSolicitud);
+        return new SolicitudNoEncontradaException();
     }
 
     private Integer codigoOracle(DataAccessException exception) {

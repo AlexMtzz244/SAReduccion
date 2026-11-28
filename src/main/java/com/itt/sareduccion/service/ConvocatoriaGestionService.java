@@ -32,7 +32,7 @@ public class ConvocatoriaGestionService {
 
         if (idAdministrador == null
                 || idAdministrador.trim().isEmpty()) {
-            throw new ReglaNegocioException(
+            throw rechazo("listar_convocatorias", "ADMIN_INVALIDO",
                     "No se proporciono un administrador valido.");
         }
 
@@ -75,12 +75,12 @@ public class ConvocatoriaGestionService {
 
         if (idAdministrador == null
                 || idAdministrador.trim().isEmpty()) {
-            throw new ReglaNegocioException(
+            throw rechazo("consultar_convocatoria", "ADMIN_INVALIDO",
                     "No se proporciono un administrador valido.");
         }
 
         if (idConvocatoria == null || idConvocatoria <= 0) {
-            throw new ReglaNegocioException(
+            throw rechazo("consultar_convocatoria", "ID_CONVOCATORIA_INVALIDO",
                     "El identificador de la convocatoria no es valido.");
         }
 
@@ -104,6 +104,8 @@ public class ConvocatoriaGestionService {
         }
 
         if (convocatoriaEncontrada == null) {
+            LOG.warn("OPERACION_RECHAZADA operacion=consultar_convocatoria motivo=CONVOCATORIA_NO_ENCONTRADA idConvocatoria={}",
+                    idConvocatoria);
             return null;
         }
 
@@ -144,38 +146,38 @@ public class ConvocatoriaGestionService {
             BigDecimal montoHomologado) {
 
         if (periodo == null || periodo <= 0) {
-            throw new ReglaNegocioException(
+            throw rechazo("crear_convocatoria", "PERIODO_INVALIDO",
                     "Debe seleccionar un periodo valido.");
         }
 
         if (anio == null || anio < 2000 || anio > 2200) {
-            throw new ReglaNegocioException(
+            throw rechazo("crear_convocatoria", "ANIO_INVALIDO",
                     "El anio debe estar entre 2000 y 2200.");
         }
 
         if (fechaInicio == null || fechaFin == null
                 || fechaLimiteAutorizacion == null
                 || fechaLimiteAplicacion == null) {
-            throw new ReglaNegocioException(
+            throw rechazo("crear_convocatoria", "FECHAS_REQUERIDAS",
                     "Debe completar todas las fechas.");
         }
 
         if (fechaInicio.isAfter(fechaFin)
                 || fechaFin.isAfter(fechaLimiteAutorizacion)
                 || fechaLimiteAutorizacion.isAfter(fechaLimiteAplicacion)) {
-            throw new ReglaNegocioException(
+            throw rechazo("crear_convocatoria", "ORDEN_FECHAS_INVALIDO",
                     "Las fechas deben mantener el orden: "
                     + "inicio, fin, autorizacion y aplicacion.");
         }
 
         if (fechaLimiteAutorizacion.isBefore(LocalDate.now())) {
-            throw new ReglaNegocioException(
+            throw rechazo("crear_convocatoria", "PLAZO_AUTORIZACION_VENCIDO",
                     "No se puede crear una convocatoria "
                     + "con el plazo de autorizacion vencido.");
         }
 
-        validarMonto(montoTrabajador, "trabajadores");
-        validarMonto(montoHomologado, "homologados");
+        validarMonto(montoTrabajador, "trabajadores", "crear_convocatoria");
+        validarMonto(montoHomologado, "homologados", "crear_convocatoria");
 
         try {
             Long idCreada = repository.crearConvocatoria(
@@ -207,29 +209,29 @@ public class ConvocatoriaGestionService {
             BigDecimal montoHomologado) {
 
         if (idAdministrador == null || idAdministrador.trim().isEmpty()) {
-            throw new ReglaNegocioException(
+            throw rechazo("actualizar_convocatoria", "ADMIN_INVALIDO",
                     "No se proporciono un administrador valido.");
         }
         if (idConvocatoria == null || idConvocatoria <= 0) {
-            throw new ReglaNegocioException(
+            throw rechazo("actualizar_convocatoria", "ID_CONVOCATORIA_INVALIDO",
                     "El identificador de la convocatoria no es valido.");
         }
         if (fechaInicio == null || fechaFin == null
                 || fechaLimiteAutorizacion == null
                 || fechaLimiteAplicacion == null) {
-            throw new ReglaNegocioException(
+            throw rechazo("actualizar_convocatoria", "FECHAS_REQUERIDAS",
                     "Debe completar todas las fechas.");
         }
         if (fechaInicio.isAfter(fechaFin)
                 || fechaFin.isAfter(fechaLimiteAutorizacion)
                 || fechaLimiteAutorizacion.isAfter(fechaLimiteAplicacion)) {
-            throw new ReglaNegocioException(
+            throw rechazo("actualizar_convocatoria", "ORDEN_FECHAS_INVALIDO",
                     "Las fechas deben mantener el orden: "
                     + "inicio, fin, autorizacion y aplicacion.");
         }
 
-        validarMonto(montoTrabajador, "trabajadores");
-        validarMonto(montoHomologado, "homologados");
+        validarMonto(montoTrabajador, "trabajadores", "actualizar_convocatoria");
+        validarMonto(montoHomologado, "homologados", "actualizar_convocatoria");
 
         try {
             Map<String, Object> resultado = repository.actualizarConvocatoria(
@@ -252,10 +254,12 @@ public class ConvocatoriaGestionService {
     public List<Map<String, Object>> listarHistorialConvocatoria(
             String idAdministrador, Long idConvocatoria) {
         if (idAdministrador == null || idAdministrador.trim().isEmpty()) {
-            throw new ReglaNegocioException("No se proporciono un administrador valido.");
+            throw rechazo("listar_historial_convocatoria", "ADMIN_INVALIDO",
+                    "No se proporciono un administrador valido.");
         }
         if (idConvocatoria == null || idConvocatoria <= 0) {
-            throw new ReglaNegocioException("Debe seleccionar una convocatoria valida.");
+            throw rechazo("listar_historial_convocatoria", "ID_CONVOCATORIA_INVALIDO",
+                    "Debe seleccionar una convocatoria valida.");
         }
         try {
             return repository.listarHistorialConvocatoria(idAdministrador, idConvocatoria);
@@ -264,18 +268,23 @@ public class ConvocatoriaGestionService {
         }
     }
 
-    private void validarMonto(BigDecimal monto, String tipo) {
+    private void validarMonto(BigDecimal monto, String tipo, String operacion) {
         if (monto == null
                 || monto.signum() < 0
                 || monto.compareTo(
                         new BigDecimal("100000000")) >= 0
                 || monto.stripTrailingZeros().scale() > 2) {
-            throw new ReglaNegocioException(
+            throw rechazo(operacion, "MONTO_INVALIDO",
                     "El monto para " + tipo
                     + " debe ser positivo o cero, "
                     + "menor a 100000000 y tener "
                     + "maximo dos decimales.");
         }
+    }
+
+    private ReglaNegocioException rechazo(String operacion, String motivo, String mensaje) {
+        LOG.warn("OPERACION_RECHAZADA operacion={} motivo={}", operacion, motivo);
+        return new ReglaNegocioException(mensaje);
     }
 
     private RuntimeException traducirErrorOracle(DataAccessException exception, String operacion) {

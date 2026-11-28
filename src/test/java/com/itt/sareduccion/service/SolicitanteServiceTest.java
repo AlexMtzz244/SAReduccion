@@ -3,6 +3,7 @@ package com.itt.sareduccion.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -23,9 +24,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,6 +43,11 @@ import com.itt.sareduccion.repository.SolicitanteRepository;
 import com.itt.sareduccion.service.SolicitanteService.Reenvio;
 import com.itt.sareduccion.service.SolicitanteService.Respuesta;
 import com.itt.sareduccion.service.SolicitanteService.Seguimiento;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 /** Reglas del panel del solicitante sin Oracle: el repositorio se simula. */
 class SolicitanteServiceTest {
@@ -139,6 +146,62 @@ class SolicitanteServiceTest {
         ReglaNegocioException error = assertThrows(ReglaNegocioException.class,
                 () -> service.retirar(ESTUDIANTE, 10L));
         assertTrue(error.getMessage().contains("recepcion"));
+    }
+
+    @Test
+    void soloRegistraWarnParaErroresDeNegocioTraducidos() {
+        Logger logger = (Logger) org.slf4j.LoggerFactory.getLogger(SolicitanteService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        when(repository.solicitudes(ESTUDIANTE)).thenReturn(Collections.singletonList(solicitud(10L, 1, true)));
+        try {
+            DataIntegrityViolationException oracleDesconocido = new DataIntegrityViolationException(
+                    "error Oracle", new SQLException("error interno", "72000", 942));
+            doThrow(oracleDesconocido).when(repository).retirar(ESTUDIANTE, 10L);
+            assertSame(oracleDesconocido,
+                    assertThrows(DataIntegrityViolationException.class, () -> service.retirar(ESTUDIANTE, 10L)));
+            assertTrue(appender.list.isEmpty());
+
+            DataAccessException sinCodigoOracle = new DataAccessException("error de acceso a datos",
+                    new RuntimeException("error interno")) {
+                private static final long serialVersionUID = 1L;
+            };
+            doThrow(sinCodigoOracle).when(repository).retirar(ESTUDIANTE, 10L);
+            assertSame(sinCodigoOracle,
+                    assertThrows(DataAccessException.class, () -> service.retirar(ESTUDIANTE, 10L)));
+            assertTrue(appender.list.isEmpty());
+
+            doThrow(new DataIntegrityViolationException(
+                    "ORA-20860", new SQLException("plazo cerrado", "72000", 20860)))
+                    .when(repository).retirar(ESTUDIANTE, 10L);
+            assertThrows(ReglaNegocioException.class, () -> service.retirar(ESTUDIANTE, 10L));
+            assertEquals(1, appender.list.size());
+            assertEquals(Level.WARN, appender.list.get(0).getLevel());
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("ora=20860"));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void registraUnaAdvertenciaPorRechazoDeReenvioDelServicio() {
+        Logger logger = (Logger) org.slf4j.LoggerFactory.getLogger(SolicitanteService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        when(repository.solicitudes(ESTUDIANTE)).thenReturn(Collections.singletonList(solicitud(11L, 3, true)));
+        try {
+            assertThrows(ReglaNegocioException.class, () -> service.reenviar(ESTUDIANTE, 11L, null));
+
+            assertEquals(1, appender.list.size());
+            assertEquals(Level.WARN, appender.list.get(0).getLevel());
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("motivo=DATOS_REQUERIDOS"));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test

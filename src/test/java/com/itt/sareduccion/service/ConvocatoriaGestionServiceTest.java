@@ -158,6 +158,29 @@ class ConvocatoriaGestionServiceTest {
         }
     }
 
+    @Test
+    void registraUnaAdvertenciaPorReglaDeNegocioValidadaEnJava() {
+        Logger logger = (Logger) org.slf4j.LoggerFactory.getLogger(ConvocatoriaGestionService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            LocalDate hoy = LocalDate.now();
+            assertThrows(ReglaNegocioException.class, () -> service.crearConvocatoria(
+                    "SA01", 0, 2026, hoy, hoy.plusDays(5), hoy.plusDays(10), hoy.plusDays(15),
+                    new BigDecimal("500"), new BigDecimal("600")));
+
+            assertEquals(1, appender.list.size());
+            ILoggingEvent evento = appender.list.get(0);
+            assertEquals(Level.WARN, evento.getLevel());
+            assertTrue(evento.getFormattedMessage().contains("operacion=crear_convocatoria"));
+            assertTrue(evento.getFormattedMessage().contains("motivo=PERIODO_INVALIDO"));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
     private Map<String, Object> fila(long id, LocalDate ini, LocalDate fin, LocalDate aut, LocalDate apl) {
         Map<String, Object> m = new LinkedHashMap<String, Object>();
         m.put("idConvocatoria", id);
