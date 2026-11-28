@@ -10,6 +10,8 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -47,6 +49,8 @@ import com.itt.sareduccion.security.SecurityResponses;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AuthController.class);
 
     private static final String PRINCIPAL_ATTRIBUTE = SessionAttributes.PRINCIPAL_ATTRIBUTE;
     private static final String CSRF_HEADER = SessionAttributes.CSRF_HEADER;
@@ -280,7 +284,14 @@ public class AuthController {
     }
 
     @ExceptionHandler({AuthenticationUnavailableException.class, OtpUnavailableException.class})
-    public ResponseEntity<Map<String, Object>> authenticationUnavailable() {
+    public ResponseEntity<Map<String, Object>> authenticationUnavailable(RuntimeException exception) {
+        if (exception instanceof OtpUnavailableException) {
+            Throwable cause = exception.getCause();
+            LOG.warn("OTP_NO_DISPONIBLE causa={}",
+                    cause == null ? exception.getClass().getSimpleName() : cause.getClass().getSimpleName());
+        } else {
+            LOG.error("AUTENTICACION_NO_DISPONIBLE", exception);
+        }
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(SecurityResponses.body(
                 SecurityResponses.AUTH_UNAVAILABLE, "Autenticación temporalmente no disponible"));
     }

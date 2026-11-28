@@ -448,6 +448,12 @@ de despliegue. Estos son los casos que debe revisar el encargado.
 | El contenedor usa valores anteriores | Aplicar `up -d` con los mismos archivos y variables para recrear el backend. |
 | Falta la plantilla en el arranque | Reconstruir la imagen incluyendo `src/main/resources/mail/aviso-tramite.html`. |
 
+Los fallos SMTP esperados se registran como un único `WARN`. Los fallos técnicos
+al consultar destinatarios o ejecutar tareas asíncronas se registran como un
+único `ERROR` con traza; al ser avisos asíncronos, no revierten la decisión
+administrativa ya confirmada. Usa el `correlationId` para relacionarlos con la
+petición cuando esté disponible.
+
 ## Pendientes de integración
 
 - Comprobar la entrega Brevo desde el contenedor Azure definitivo.

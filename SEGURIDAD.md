@@ -285,7 +285,11 @@ executor.submit(() -> {
 
 **Errores de Oracle en formularios y servicios administrativos.** Los códigos conocidos se traducen a errores de negocio y se registran una sola vez como `WARN` con operación, código Oracle y tipo de respuesta; no se registra el texto interno de Oracle, datos personales ni respuestas del formulario. Los errores desconocidos se propagan sin registrarlos en los servicios y los registra una sola vez `GlobalExceptionHandler` como `ERROR` con su traza; la respuesta es genérica e incluye `correlationId` para facilitar el diagnóstico.
 
-**Capa responsable.** Los servicios registran una vez los rechazos de reglas de negocio y las traducciones Oracle; los controladores no vuelven a registrar esas mismas excepciones. El controlador registra solo validaciones que responde directamente antes de llamar al servicio (por ejemplo, un identificador inválido o un cuerpo requerido). Los fallos técnicos no se registran en los servicios: se propagan al manejador global, que escribe el único `ERROR` con la traza.
+**Autenticación y OTP.** La indisponibilidad técnica al autenticar se registra una sola vez como `ERROR` con traza, y el endpoint responde `503` sin exponer el detalle. Un fallo de entrega OTP se propaga desde las capas de entrega sin registrarse allí; el controlador escribe un único `WARN` genérico, sin correo, código ni detalle SMTP.
+
+**Notificaciones y auditoría.** Un fallo SMTP esperado al enviar una notificación se registra como un único `WARN`. Los fallos técnicos de consulta o de una tarea asíncrona de notificación, y los fallos al persistir auditoría de seguridad, se registran como un único `ERROR` con traza en la capa que los captura; estos caminos son intencionalmente no bloqueantes y no pasan por `GlobalExceptionHandler`.
+
+**Capa responsable.** Los servicios registran una vez los rechazos de reglas de negocio y las traducciones Oracle; los controladores no vuelven a registrar esas mismas excepciones. El controlador registra solo validaciones que responde directamente antes de llamar al servicio (por ejemplo, un identificador inválido o un cuerpo requerido). Los fallos técnicos de peticiones síncronas se propagan al manejador global para su único `ERROR`; los trabajos asíncronos o no bloqueantes que capturan el error lo registran una sola vez en esa capa.
 
 **Niveles.**
 

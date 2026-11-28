@@ -12,8 +12,15 @@ import javax.mail.internet.MimeMessage;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import com.itt.sareduccion.repository.AdministradorRepository;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 class NotificacionServiceTest {
     @Test
@@ -71,6 +78,91 @@ class NotificacionServiceTest {
         doThrow(new org.springframework.dao.DataAccessResourceFailureException("db caida"))
                 .when(repo).consultarCorreoSolicitud("SA01", 78L);
         assertDoesNotThrow(() -> service.avisarCambio("SA01", 78L, NotificacionService.Evento.RECHAZO, "Motivo"));
+    }
+
+    @Test
+    void fallaTecnicaEnConsultaDeDestinatarioGeneraUnErrorConTraza() {
+        Logger logger = (Logger) org.slf4j.LoggerFactory.getLogger(NotificacionService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        boolean additive = logger.isAdditive();
+        logger.setAdditive(false);
+        logger.addAppender(appender);
+        try {
+            AdministradorRepository repository = mock(AdministradorRepository.class);
+            doThrow(new DataAccessResourceFailureException("Oracle no disponible"))
+                    .when(repository).consultarCorreoSolicitud("SA01", 79L);
+            NotificacionService service = new NotificacionService(repository, providerDe(null),
+                    "sar@example.test", Runnable::run);
+
+            assertDoesNotThrow(() -> service.avisarCambio("SA01", 79L, NotificacionService.Evento.APROBACION));
+
+            assertEquals(1, appender.list.size());
+            assertEquals(Level.ERROR, appender.list.get(0).getLevel());
+            assertNotNull(appender.list.get(0).getThrowableProxy());
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("solicitud 79"));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setAdditive(additive);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void falloSmtpEsperadoGeneraUnSoloWarn() throws Exception {
+        Logger logger = (Logger) org.slf4j.LoggerFactory.getLogger(NotificacionService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        boolean additive = logger.isAdditive();
+        logger.setAdditive(false);
+        logger.addAppender(appender);
+        try {
+            JavaMailSender sender = mock(JavaMailSender.class);
+            MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
+            when(sender.createMimeMessage()).thenReturn(message);
+            doThrow(new MailSendException("SMTP no disponible")).when(sender).send(message);
+            NotificacionService service = new NotificacionService(
+                    mock(AdministradorRepository.class), providerDe(sender), "sar@example.test", Runnable::run);
+
+            assertFalse(service.enviarPlantilla(80L, "aspirante@example.test",
+                    NotificacionService.Evento.RECHAZO, null));
+
+            assertEquals(1, appender.list.size());
+            assertEquals(Level.WARN, appender.list.get(0).getLevel());
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("Falló el aviso para solicitud 80"));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setAdditive(additive);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void errorInesperadoEnTareaAsincronaGeneraUnErrorConTraza() {
+        Logger logger = (Logger) org.slf4j.LoggerFactory.getLogger(NotificacionService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        boolean additive = logger.isAdditive();
+        logger.setAdditive(false);
+        logger.addAppender(appender);
+        try {
+            AdministradorRepository repository = mock(AdministradorRepository.class);
+            doThrow(new IllegalStateException("Fallo inesperado"))
+                    .when(repository).consultarCorreoSolicitud("SA01", 81L);
+            NotificacionService service = new NotificacionService(repository, providerDe(null),
+                    "sar@example.test", Runnable::run);
+
+            assertDoesNotThrow(() -> service.avisarCambio("SA01", 81L, NotificacionService.Evento.RECHAZO));
+
+            assertEquals(1, appender.list.size());
+            assertEquals(Level.ERROR, appender.list.get(0).getLevel());
+            assertNotNull(appender.list.get(0).getThrowableProxy());
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("Fallo inesperado"));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setAdditive(additive);
+            appender.stop();
+        }
     }
 
     private String content(Part part, String type) throws Exception {

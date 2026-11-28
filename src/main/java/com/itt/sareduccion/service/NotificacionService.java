@@ -121,8 +121,7 @@ public class NotificacionService {
                 try {
                     ejecutarAvisoCambio(idAdministrador, idSolicitud, evento, comentario);
                 } catch (RuntimeException ex) {
-                    LOG.warn("Error inesperado al enviar aviso {} para solicitud {} ({})",
-                            evento, idSolicitud, ex.getClass().getSimpleName());
+                    LOG.error("Fallo inesperado al enviar aviso {} para solicitud {}", evento, idSolicitud, ex);
                 } finally {
                     MDC.clear();
                 }
@@ -137,7 +136,7 @@ public class NotificacionService {
         try {
             destinatario = administradorRepository.consultarCorreoSolicitud(idAdministrador, idSolicitud);
         } catch (DataAccessException ex) {
-            LOG.warn("No se pudo consultar el destinatario de {} para solicitud {}", evento, idSolicitud);
+            LOG.error("No se pudo consultar el destinatario de {} para solicitud {}", evento, idSolicitud, ex);
             return;
         }
         if (!StringUtils.hasText(destinatario)) {

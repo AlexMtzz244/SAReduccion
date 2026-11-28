@@ -155,9 +155,7 @@ public class OtpService {
             try {
                 delivery.enviar(pending.correo, codigo, (int) Math.max(1L, ttlMillis / 60000L));
             } catch (RuntimeException exception) {
-                LOG.warn("No se pudo enviar el OTP a {} ({})", SensitiveDataMasker.email(pending.correo),
-                        exception.getClass().getSimpleName());
-                throw new OtpUnavailableException("No se pudo enviar el codigo");
+                throw new OtpUnavailableException("No se pudo enviar el codigo", exception);
             }
         } else if (!logCode) {
             throw new OtpUnavailableException("No hay servicio de correo configurado");
@@ -192,6 +190,10 @@ public class OtpService {
 
         public OtpUnavailableException(String message) {
             super(message);
+        }
+
+        public OtpUnavailableException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 

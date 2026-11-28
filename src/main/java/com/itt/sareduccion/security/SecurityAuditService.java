@@ -41,8 +41,7 @@ public class SecurityAuditService {
         try {
             repository.registrarEvento(identificador, perfilSeguro, ip, evento.name(), detalle, correlationId);
         } catch (RuntimeException exception) {
-            LOG.warn("No se pudo registrar la auditoria de {} en Oracle ({})", evento,
-                    exception.getClass().getSimpleName());
+            LOG.error("No se pudo registrar la auditoria de {} en Oracle", evento, exception);
         }
     }
 }

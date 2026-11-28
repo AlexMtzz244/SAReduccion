@@ -71,8 +71,6 @@ public class CorreoOtpDelivery implements OtpDelivery {
             mailSender.send(mensaje);
             LOG.info("OTP enviado por correo a {}", SensitiveDataMasker.email(correo));
         } catch (MessagingException | MailException ex) {
-            LOG.warn("No se pudo enviar OTP a {} ({})",
-                    SensitiveDataMasker.email(correo), ex.getClass().getSimpleName());
             throw new IllegalStateException("No se pudo enviar el codigo de verificacion por correo", ex);
         }
     }

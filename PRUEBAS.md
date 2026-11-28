@@ -48,7 +48,7 @@ Debes ver `sareduccion-oracle` en estado `healthy`, los `OK:` de `init-db.sh` (`
 
 ## 2. Pruebas automatizadas rápidas (sin base de datos)
 
-### A. Pruebas unitarias de Java (87 pruebas en 12 clases)
+### A. Pruebas unitarias de Java (sin Oracle)
 ```powershell
 mvn -o test "-Dtest=!*IntegrationTest"
 ```
@@ -58,6 +58,22 @@ Validan:
 - Correo OTP y notificaciones (`CorreoOtpDeliveryTest`, `NotificacionServiceTest`, `NotificacionControllerTest`): activación condicional del bean SMTP, construcción HTML/texto plano segura ante XSS y propagación de `MDC` en envío asíncrono.
 - Panel administrativo, Equipo 2 (`SolicitudAdminControllerTest`): operaciones no autorizadas (sin sesión `401`, estudiante o aspirante `403`, administrador sin CSRF o con CSRF ajeno `403`, y validación propia del controlador aun sin el interceptor) y autorizadas (filtros del listado, detalle con respuestas, deducción e historial, aprobar/rechazar/cancelar/aplicar con la identidad de la sesión y `409` ante transiciones no permitidas).
 - Reglas de negocio y controladores (`SolicitudAdminServiceTest`, `ConvocatoriaGestionServiceTest`, `ConvocatoriaGestionControllerTest`, `SolicitanteServiceTest`, `ValidadorRespuestasTest`, `TraductorErroresOracleTest`, `RutasUnificadasControllerTest`): traducción de códigos ORA positivos/negativos (`20870`, `20915` -> `404`), cálculo de estado/`activa`, eliminación de rutas duplicadas (`404`) y respuestas de formulario.
+
+#### Verificación específica de logs del backend
+
+Ejecuta las pruebas de registro con servicios simulados; no requieren una instancia
+real de Oracle ni un servidor SMTP:
+
+```powershell
+mvn -o test "-Dtest=AuthControllerLoggingTest,AuthenticationServiceTest,CorreoOtpDeliveryTest,OtpServiceLoggingTest,SecurityAuditServiceTest,NotificacionServiceTest,GlobalExceptionHandlerTest"
+```
+
+Comprueban que la indisponibilidad de autenticación produzca un único `ERROR`
+con traza y respuesta genérica; que un fallo OTP produzca un único `WARN` en el
+controlador sin registrar correo ni detalles SMTP; que la persistencia de
+auditoría siga siendo no bloqueante; y que un fallo SMTP esperado de
+notificaciones produzca un `WARN`, mientras que fallos de Oracle o inesperados
+en tareas asíncronas produzcan un único `ERROR` con traza.
 
 ### B. Sintaxis JS y pruebas JSDOM de ambos módulos (106 verificaciones)
 Requieren **Node.js 16 o superior** y simulan las respuestas del backend sin necesitar Oracle, Docker ni navegador.

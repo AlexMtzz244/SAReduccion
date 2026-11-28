@@ -41,7 +41,7 @@ public class OracleCredentialValidator {
             if (isCredentialFailure(exception)) {
                 throw new AuthenticationRejectedException();
             }
-            throw new AuthenticationUnavailableException();
+            throw new AuthenticationUnavailableException(exception);
         }
     }
 
@@ -102,5 +102,12 @@ public class OracleCredentialValidator {
 
     public static final class AuthenticationUnavailableException extends RuntimeException {
         private static final long serialVersionUID = 1L;
+
+        public AuthenticationUnavailableException() {
+        }
+
+        public AuthenticationUnavailableException(Throwable cause) {
+            super(cause);
+        }
     }
 }

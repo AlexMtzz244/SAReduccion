@@ -69,7 +69,7 @@ public class AuthenticationService {
             if (hasOracleError(exception, 20810) || hasOracleError(exception, 20811)) {
                 throw new AuthenticationRejectedException();
             }
-            throw new AuthenticationUnavailableException();
+            throw new AuthenticationUnavailableException(exception);
         }
 
         return new AuthenticatedPrincipal(oracleUsername, numeroControl, AuthRole.STUDENT);
@@ -83,7 +83,7 @@ public class AuthenticationService {
             if (hasOracleError(exception, 20820)) {
                 throw new AuthenticationRejectedException();
             }
-            throw new AuthenticationUnavailableException();
+            throw new AuthenticationUnavailableException(exception);
         }
         return new AuthenticatedPrincipal(oracleUsername, idAdministrador, AuthRole.ADMIN);
     }
@@ -103,7 +103,7 @@ public class AuthenticationService {
                     || hasOracleError(exception, 20842)) {
                 throw new AuthenticationRejectedException();
             }
-            throw new AuthenticationUnavailableException();
+            throw new AuthenticationUnavailableException(exception);
         }
     }
 
@@ -113,7 +113,7 @@ public class AuthenticationService {
             return applicantRepository.correoRegistrado(principal.getFicha(), principal.getPeriodoValue(),
                     principal.getAnioValue());
         } catch (DataAccessException exception) {
-            throw new AuthenticationUnavailableException();
+            throw new AuthenticationUnavailableException(exception);
         }
     }
 
