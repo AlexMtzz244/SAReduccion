@@ -234,14 +234,41 @@ BEGIN
     ok(SQLCODE = -20917, '12b. rechaza convocatoria con intervalo traslapado (-20917)');
   END;
 
+  -- 13. Eliminar convocatoria solo sin solicitudes ni historial.
+  BEGIN
+    PKG_ADMINISTRADOR.eliminar_convocatoria('SA01', v_conv);
+    ok(FALSE, '13a. no elimina convocatoria con solicitudes');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20918, '13a. rechaza eliminacion con solicitudes (-20918)');
+  END;
+
+  PKG_ADMINISTRADOR.crear_convocatoria('SA01', 1, 2199,
+    DATE '2199-01-01', DATE '2199-01-10', DATE '2199-01-20', DATE '2199-01-30',
+    500, 650, v_conv_tmp);
+  PKG_ADMINISTRADOR.eliminar_convocatoria('SA01', v_conv_tmp);
+  SELECT COUNT(*) INTO v_n FROM Convocatorias WHERE id_convocatoria = v_conv_tmp;
+  ok(v_n = 0, '13b. elimina convocatoria vacia');
+
+  PKG_ADMINISTRADOR.crear_convocatoria('SA01', 2, 2199,
+    DATE '2199-02-01', DATE '2199-02-10', DATE '2199-02-20', DATE '2199-03-01',
+    500, 650, v_conv_tmp);
+  PKG_ADMINISTRADOR.actualizar_fechas_convocatoria('SA01', v_conv_tmp,
+    DATE '2199-02-02', DATE '2199-02-11', DATE '2199-02-21', DATE '2199-03-02');
+  BEGIN
+    PKG_ADMINISTRADOR.eliminar_convocatoria('SA01', v_conv_tmp);
+    ok(FALSE, '13c. no elimina convocatoria con historial');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20919, '13c. conserva convocatoria con historial (-20919)');
+  END;
+
   -- 13. Aspirante con doble periodo desambiguado a convocatoria abierta.
   PKG_ASPIRANTE.validar_aspirante('F2026A001', 'MOPA080512MDFRNN01', v_ficha, v_per, v_anio);
   ok(v_ficha = 'F2026A001' AND v_per = 2 AND v_anio = 2026,
-    '13. validar_aspirante resuelve periodo abierto (2/2026)');
+    '14. validar_aspirante resuelve periodo abierto (2/2026)');
 
   ROLLBACK;
   SELECT COUNT(*) INTO v_n FROM Estudiantes WHERE numero_control = 'T9999999';
-  ok(v_n = 0, '14. ROLLBACK final deja la base sin datos de prueba');
+  ok(v_n = 0, '15. ROLLBACK final deja la base sin datos de prueba');
   DBMS_OUTPUT.PUT_LINE('PRUEBAS REGLAS DE NEGOCIO: TODAS CORRECTAS');
 END;
 /

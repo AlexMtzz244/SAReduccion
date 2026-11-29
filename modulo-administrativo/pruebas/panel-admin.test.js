@@ -132,6 +132,7 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
       idConvocatoria: 900002, periodo: 2, anio: 2026, estado: 'ACTIVA', activa: true,
       fechaInicio: '2026-11-01', fechaFin: '2026-11-30',
       fechaLimiteAutorizacion: '2026-12-10', fechaLimiteAplicacion: '2026-12-20',
+      tieneSolicitudes: true, tieneHistorial: false, puedeEliminar: false,
       puedeEditarFechas: true, puedeEditarMontos: true,
       montos: [{ idTipoSolicitud: 1, montoDeduccion: 500 }, { idTipoSolicitud: 2, montoDeduccion: 650 }],
     },
@@ -139,6 +140,15 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
       idConvocatoria: 900001, periodo: 1, anio: 2026, estado: 'CERRADA', activa: false,
       fechaInicio: '2026-07-01', fechaFin: '2026-07-15',
       fechaLimiteAutorizacion: '2026-07-30', fechaLimiteAplicacion: '2026-08-10',
+      tieneSolicitudes: false, tieneHistorial: false, puedeEliminar: true,
+      puedeEditarFechas: false, puedeEditarMontos: false,
+      montos: [{ idTipoSolicitud: 1, montoDeduccion: 400 }, { idTipoSolicitud: 2, montoDeduccion: 550 }],
+    },
+    {
+      idConvocatoria: 900003, periodo: 1, anio: 2025, estado: 'CERRADA', activa: false,
+      fechaInicio: '2025-07-01', fechaFin: '2025-07-15',
+      fechaLimiteAutorizacion: '2025-07-30', fechaLimiteAplicacion: '2025-08-10',
+      tieneSolicitudes: false, tieneHistorial: true, puedeEliminar: false,
       puedeEditarFechas: false, puedeEditarMontos: false,
       montos: [{ idTipoSolicitud: 1, montoDeduccion: 400 }, { idTipoSolicitud: 2, montoDeduccion: 550 }],
     },
@@ -265,6 +275,10 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   const srvConv = (m, u, h, c) => {
     if (u === '/api/admin/convocatorias') return { status: 200, body: { convocatorias: convs } };
     if (m === 'GET' && u === '/api/admin/convocatorias/900002') return { status: 200, body: convs[0] };
+    if (m === 'DELETE' && u === '/api/admin/convocatorias/900001') {
+      convs.splice(convs.findIndex((conv) => conv.idConvocatoria === 900001), 1);
+      return { status: 200, body: { mensaje: 'Convocatoria eliminada correctamente.' } };
+    }
     if (m === 'PUT' && u === '/api/admin/convocatorias/900002') {
       return { status: 200, body: { mensaje: 'Convocatoria actualizada correctamente.', huboCambios: true } };
     }
@@ -272,17 +286,39 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   };
   t = await crear('convocatorias-admin.html', { servidor: srvConv });
   ({ doc, w, reqs } = t);
+  await espera(() => doc.querySelectorAll('#cuerpoConvocatorias tr').length === 3);
+  await espera(() => doc.querySelector('.itt-nav__cuenta-boton'));
+  ok(!doc.querySelector('[data-itt-nav]').textContent.includes('Reducción de Monto de Inscripción'),
+    'barra no repite el nombre del sistema');
+  const cuenta = doc.querySelector('.itt-nav__cuenta-boton');
+  ok(cuenta.textContent.includes('Administrador') && !doc.querySelector('.itt-nav__salir'), 'administrador abre su menú desde el botón de cuenta');
+  cuenta.click();
+  const menuCuenta = doc.querySelector('.itt-nav__cuenta-menu');
+  ok(!menuCuenta.hidden && cuenta.getAttribute('aria-expanded') === 'true'
+    && menuCuenta.querySelector('.itt-nav__menu-accion').textContent.trim() === 'Cerrar sesión',
+  'cerrar sesión aparece sin marco dentro del submenú');
+  ok(!doc.querySelector('button[data-accion="eliminar"][data-id="900002"]')
+    && doc.querySelector('button[data-id="900003"][disabled]'), 'no permite eliminar convocatorias con solicitudes o historial');
+  doc.querySelector('button[data-accion="eliminar"][data-id="900001"]').click();
+  ok(doc.getElementById('modalEliminarConvocatoria').open, 'solicita confirmación antes de eliminar');
+  doc.getElementById('confirmarEliminar').click();
+  await espera(() => reqs.some((r) => r.metodo === 'DELETE' && r.url === '/api/admin/convocatorias/900001'));
+  const deleteConv = reqs.find((r) => r.metodo === 'DELETE' && r.url === '/api/admin/convocatorias/900001');
+  ok(deleteConv.headers['X-CSRF-TOKEN'] === 'tok-adm-1', 'eliminación usa DELETE protegido por CSRF');
   await espera(() => doc.querySelectorAll('#cuerpoConvocatorias tr').length === 2);
+  ok(txt(doc.getElementById('exitoListado')).includes('eliminada correctamente'), 'el listado informa la eliminación');
   doc.getElementById('filtroEstado').value = 'ACTIVA';
   doc.getElementById('filtroEstado').dispatchEvent(new w.Event('change'));
   ok(doc.querySelectorAll('#cuerpoConvocatorias tr').length === 1, 'filtro por estado ACTIVA filtra tabla');
   doc.querySelector('button[data-accion="editar"][data-id="900002"]').click();
   await espera(() => doc.getElementById('modalEditarConvocatoria').open && !doc.getElementById('guardarEditar').disabled);
+  ok(doc.getElementById('editarInicio').value === '01/11/2026', 'edición presenta fechas en formato DD/MM/AAAA');
   doc.getElementById('editarTrabajador').value = '550';
   doc.getElementById('formEditarConvocatoria').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   await espera(() => reqs.some((r) => r.metodo === 'PUT' && r.url === '/api/admin/convocatorias/900002'));
   const putConv = reqs.find((r) => r.metodo === 'PUT' && r.url === '/api/admin/convocatorias/900002');
   ok(putConv.cuerpo.montoTrabajador === 550 && putConv.headers['X-CSRF-TOKEN'] === 'tok-adm-1', 'edicion envia PUT con CSRF y monto nuevo');
+  ok(putConv.cuerpo.fechaInicio === '2026-11-01', 'edición conserva fechas ISO al enviarlas al backend');
 
   console.log('\n[3] Crear convocatoria: validaciones y alta');
   t = await crear('convocatorias-crear-editar.html', {
@@ -294,16 +330,21 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   await espera(() => !doc.getElementById('btnGuardarConvocatoria').disabled);
   doc.getElementById('periodo').value = '1';
   doc.getElementById('anio').value = '2027';
-  doc.getElementById('fechaInicio').value = '2027-08-10';
-  doc.getElementById('fechaFin').value = '2027-08-05';
-  doc.getElementById('fechaAutorizacion').value = '2027-08-20';
-  doc.getElementById('fechaAplicacion').value = '2027-08-30';
+  doc.getElementById('fechaInicio').value = '10/08/2027';
+  doc.getElementById('fechaFin').value = '05/08/2027';
+  doc.getElementById('fechaAutorizacion').value = '20/08/2027';
+  doc.getElementById('fechaAplicacion').value = '30/08/2027';
   doc.getElementById('montoInterno').value = '500';
   doc.getElementById('montoHomologado').value = '650';
+  doc.getElementById('fechaInicio').value = '31/02/2027';
+  doc.getElementById('formConvocatoria').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  ok(txt(doc.getElementById('alertaValidacion')).includes('fechas válidas'), 'rechaza fechas imposibles');
+
+  doc.getElementById('fechaInicio').value = '10/08/2027';
   doc.getElementById('formConvocatoria').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   ok(txt(doc.getElementById('alertaValidacion')).includes('Orden de fechas inválido'), 'rechaza orden de fechas invalido');
 
-  doc.getElementById('fechaFin').value = '2027-08-15';
+  doc.getElementById('fechaFin').value = '15/08/2027';
   doc.getElementById('montoInterno').value = '500.123';
   doc.getElementById('formConvocatoria').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   ok(txt(doc.getElementById('alertaValidacion')).includes('máximo dos decimales'), 'rechaza montos con mas de 2 decimales');
@@ -313,6 +354,7 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   await espera(() => txt(doc.getElementById('alertaValidacion')).includes('900010'));
   const postConv = reqs.find((r) => r.metodo === 'POST' && r.url === '/api/admin/convocatorias');
   ok(postConv && postConv.cuerpo.montoTrabajador === 500.5 && postConv.headers['X-CSRF-TOKEN'] === 'tok-adm-1', 'alta de convocatoria envia POST con CSRF');
+  ok(postConv.cuerpo.fechaInicio === '2027-08-10' && postConv.cuerpo.fechaFin === '2027-08-15', 'alta convierte DD/MM/AAAA a ISO para el backend');
 
   console.log('\n[4] Historial de convocatorias y aislamiento de roles');
   const histData = [
@@ -332,6 +374,8 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   });
   ({ doc } = t);
   await espera(() => doc.querySelectorAll('#tabla-historial tbody button[data-historial-id]').length === 1);
+  ok(txt(doc.querySelector('#resumen-fechas .hc-fecha-valor')) === '01/11/2026', 'historial muestra fechas vigentes como DD/MM/AAAA');
+  ok(doc.getElementById('filtro-desde').placeholder === 'dd/mm/aaaa', 'filtros del historial indican formato DD/MM/AAAA');
   doc.querySelector('#tabla-historial tbody button[data-historial-id="7"]').click();
   ok(doc.getElementById('modal-cambio').classList.contains('activo')
     && txt(doc.getElementById('cambio-comparativa')).includes('+5 días'), 'historial abre comparativa con diferencia de dias');

@@ -33,6 +33,9 @@ public class ConvocatoriaGestionRepository {
     private static final String LISTAR_HISTORIAL_CONVOCATORIA_CALL =
             "{call SA_REDUCCION.PKG_ADMINISTRADOR.listar_historial_convocatoria(?, ?, ?)}";
 
+    private static final String ELIMINAR_CONVOCATORIA_CALL =
+            "{call SA_REDUCCION.PKG_ADMINISTRADOR.eliminar_convocatoria(?, ?)}";
+
     private final JdbcTemplate jdbcTemplate;
 
     public ConvocatoriaGestionRepository(JdbcTemplate jdbcTemplate) {
@@ -158,12 +161,43 @@ public class ConvocatoriaGestionRepository {
                                 obtenerFecha(resultado,
                                         "FECHA_LIMITE_APLICACION"));
 
+                        convocatoria.put(
+                                "tieneSolicitudes",
+                                resultado.getLong("TOTAL_SOLICITUDES") > 0);
+
+                        convocatoria.put(
+                                "tieneHistorial",
+                                resultado.getLong("TOTAL_HISTORIAL") > 0);
+
                         convocatorias.add(convocatoria);
                     }
                 }
             }
 
             return convocatorias;
+        });
+    }
+
+    public void eliminarConvocatoria(String idAdministrador, Long idConvocatoria) {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            boolean autoCommitAnterior = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try (CallableStatement statement = connection.prepareCall(ELIMINAR_CONVOCATORIA_CALL)) {
+                statement.setString(1, idAdministrador);
+                statement.setLong(2, idConvocatoria);
+                statement.execute();
+                connection.commit();
+                return null;
+            } catch (SQLException | RuntimeException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+                throw exception;
+            } finally {
+                connection.setAutoCommit(autoCommitAnterior);
+            }
         });
     }
 

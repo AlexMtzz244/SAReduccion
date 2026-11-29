@@ -370,6 +370,73 @@
     }
 }
 
+#pagina-listado-convocatorias .itt-header,
+#pagina-convocatorias-admin .itt-header,
+#pagina-historial-convocatorias .itt-header {
+    max-width: 1140px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 0 15px;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+#pagina-listado-convocatorias .itt-header-top,
+#pagina-convocatorias-admin .itt-header-top,
+#pagina-historial-convocatorias .itt-header-top {
+    justify-content: center;
+    padding: 10px 0;
+    border: 0;
+}
+
+#pagina-listado-convocatorias .itt-header-top img.logo-header,
+#pagina-convocatorias-admin .itt-header-top img.logo-header,
+#pagina-historial-convocatorias .itt-header-top img.logo-header {
+    width: 100%;
+    height: auto;
+    max-height: none;
+    object-fit: contain;
+}
+
+#pagina-listado-convocatorias .itt-navbar.itt-nav,
+#pagina-convocatorias-admin .itt-navbar.itt-nav,
+#pagina-historial-convocatorias .itt-navbar.itt-nav {
+    min-height: 50px;
+    padding: 0 15px;
+    border-radius: 4px;
+    background: var(--itt-blue-primary);
+    color: #ffffff;
+    gap: 12px;
+}
+
+#pagina-listado-convocatorias .itt-navbar .itt-nav__boton,
+#pagina-listado-convocatorias .itt-navbar .itt-nav__salir,
+#pagina-convocatorias-admin .itt-navbar .itt-nav__boton,
+#pagina-convocatorias-admin .itt-navbar .itt-nav__salir,
+#pagina-historial-convocatorias .itt-navbar .itt-nav__boton,
+#pagina-historial-convocatorias .itt-navbar .itt-nav__salir {
+    color: #ffffff;
+}
+
+#pagina-listado-convocatorias .itt-navbar .itt-nav__boton--activo,
+#pagina-listado-convocatorias .itt-navbar .itt-nav__boton--activo:hover,
+#pagina-convocatorias-admin .itt-navbar .itt-nav__boton--activo,
+#pagina-convocatorias-admin .itt-navbar .itt-nav__boton--activo:hover,
+#pagina-historial-convocatorias .itt-navbar .itt-nav__boton--activo,
+#pagina-historial-convocatorias .itt-navbar .itt-nav__boton--activo:hover {
+    color: var(--itt-blue-primary);
+}
+
+@media (max-width: 700px) {
+    #pagina-listado-convocatorias .itt-navbar.itt-nav,
+    #pagina-convocatorias-admin .itt-navbar.itt-nav,
+    #pagina-historial-convocatorias .itt-navbar.itt-nav {
+        flex-wrap: wrap;
+        padding: 8px 12px;
+    }
+}
+
 
     
 

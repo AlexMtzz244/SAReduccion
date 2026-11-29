@@ -461,6 +461,11 @@ CREATE OR REPLACE PACKAGE PKG_ADMINISTRADOR AUTHID DEFINER AS
     p_resultado OUT SYS_REFCURSOR
   );
 
+  PROCEDURE eliminar_convocatoria(
+    p_id_administrador VARCHAR2,
+    p_convocatoria NUMBER
+  );
+
   PROCEDURE actualizar_convocatoria(
     p_id_administrador VARCHAR2,
     p_convocatoria NUMBER,
@@ -532,9 +537,15 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
  PROCEDURE listar_convocatorias(p_id_administrador VARCHAR2,p_resultado OUT SYS_REFCURSOR) IS
  BEGIN
   PKG_SOLICITUDES_CORE.validar_administrador(p_id_administrador);
-  OPEN p_resultado FOR SELECT id_convocatoria,fecha_inicio_solicitudes,fecha_fin_solicitudes,
-   fecha_limite_autorizacion,fecha_limite_aplicacion,id_periodo,anio FROM Convocatorias
-   ORDER BY anio DESC,id_periodo DESC,id_convocatoria DESC;
+  OPEN p_resultado FOR
+   SELECT c.id_convocatoria,c.fecha_inicio_solicitudes,c.fecha_fin_solicitudes,
+    c.fecha_limite_autorizacion,c.fecha_limite_aplicacion,c.id_periodo,c.anio,
+    (SELECT COUNT(*) FROM Solicitudes s
+      WHERE s.id_convocatoria=c.id_convocatoria) total_solicitudes,
+    (SELECT COUNT(*) FROM Historial_Convocatorias h
+      WHERE h.id_convocatoria=c.id_convocatoria) total_historial
+   FROM Convocatorias c
+   ORDER BY c.anio DESC,c.id_periodo DESC,c.id_convocatoria DESC;
  END;
  PROCEDURE listar_respuestas(p_id_administrador VARCHAR2,p_resultado OUT SYS_REFCURSOR) IS
  BEGIN
@@ -844,6 +855,44 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
       FROM Historial_Convocatorias h
       WHERE h.id_convocatoria=p_convocatoria
       ORDER BY h.fecha_registro DESC,h.id_historial_convocatoria DESC;
+  END;
+
+  PROCEDURE eliminar_convocatoria(p_id_administrador VARCHAR2,p_convocatoria NUMBER) IS
+    v_id NUMBER;
+    v_total NUMBER;
+  BEGIN
+    SAVEPOINT sp_eliminar_conv_e4;
+    PKG_SOLICITUDES_CORE.validar_administrador(p_id_administrador);
+    BEGIN
+      SELECT id_convocatoria INTO v_id
+        FROM Convocatorias
+       WHERE id_convocatoria=p_convocatoria
+       FOR UPDATE;
+    EXCEPTION
+      WHEN NO_DATA_FOUND THEN
+        RAISE_APPLICATION_ERROR(-20915,'Convocatoria no registrada');
+    END;
+
+    SELECT COUNT(*) INTO v_total FROM Solicitudes
+     WHERE id_convocatoria=p_convocatoria;
+    IF v_total>0 THEN
+      RAISE_APPLICATION_ERROR(-20918,'La convocatoria tiene solicitudes registradas');
+    END IF;
+
+    SELECT COUNT(*) INTO v_total FROM Historial_Convocatorias
+     WHERE id_convocatoria=p_convocatoria;
+    IF v_total>0 THEN
+      RAISE_APPLICATION_ERROR(-20919,'La convocatoria tiene historial de modificaciones');
+    END IF;
+
+    DELETE FROM Convocatorias_TipoSolicitudes
+     WHERE id_convocatoria=p_convocatoria;
+    DELETE FROM Convocatorias
+     WHERE id_convocatoria=p_convocatoria;
+  EXCEPTION
+    WHEN OTHERS THEN
+      ROLLBACK TO sp_eliminar_conv_e4;
+      RAISE;
   END;
 
   PROCEDURE actualizar_convocatoria(p_id_administrador VARCHAR2,p_convocatoria NUMBER,

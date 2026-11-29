@@ -133,10 +133,9 @@ a:hover { text-decoration: underline; color: var(--itt-azul); }
   max-width: 1052px;
   width: calc(100% - 48px);
   margin: 14px auto 0;
-  background-color: var(--adm-navbar-bg, #F8F8F8);
-  border: 1px solid var(--adm-navbar-border, #DDDDDD);
-  border-radius: var(--adm-radio-sm, 4px);
-  padding: 16px 24px;
+  background-color: transparent;
+  border: 0;
+  padding: 0;
 }
 
 .itt-header-top img.logo-header {
@@ -145,7 +144,9 @@ a:hover { text-decoration: underline; color: var(--itt-azul); }
 }
 
 #pagina-panel-admin .itt-header-top img.logo-header {
-  max-height: 88px;
+  width: 100%;
+  height: auto;
+  max-height: none;
   max-width: 100%;
 }
 
@@ -207,7 +208,7 @@ a:hover { text-decoration: underline; color: var(--itt-azul); }
   background: rgba(255, 255, 255, 0.16);
 }
 
-/* Prueba: botones de secciones sin marco (Cerrar sesión lo conserva) */
+/* Las secciones se muestran como pestañas y la cuenta conserva su estilo. */
 #pagina-panel-admin .itt-nav__vistas .itt-nav__boton {
   border-color: transparent;
 }

@@ -424,6 +424,36 @@
         (this.etiquetas[datos.role] || datos.role) + ': ' + (datos.identity || datos.username || ''));
       var salir = crear('button', { type: 'button', 'class': 'itt-nav__salir' }, 'Cerrar sesión');
       salir.addEventListener('click', function () { logout(); });
+      var cuenta = null;
+      if (datos.role === 'ADMIN') {
+        var idCuenta = 'itt-nav-cuenta-' + Math.random().toString(36).slice(2, 8);
+        var cuentaBoton = crear('button', {
+          type: 'button', 'class': 'itt-nav__boton itt-nav__cuenta-boton',
+          'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': idCuenta,
+        }, (this.etiquetas[datos.role] || datos.role) + ': '
+          + (datos.identity || datos.username || '') + ' ▾');
+        var cuentaMenu = crear('ul', {
+          id: idCuenta, 'class': 'itt-nav__menu itt-nav__cuenta-menu', hidden: '',
+        });
+        var cuentaOpcion = crear('li');
+        var salirMenu = crear('button', {
+          type: 'button', 'class': 'itt-nav__menu-accion',
+        }, 'Cerrar sesión');
+        salirMenu.addEventListener('click', function () { logout(); });
+        cuentaOpcion.appendChild(salirMenu);
+        cuentaMenu.appendChild(cuentaOpcion);
+        cuenta = crear('div', { 'class': 'itt-nav__grupo itt-nav__cuenta' });
+        cuenta.appendChild(cuentaBoton);
+        cuenta.appendChild(cuentaMenu);
+        var menuCuenta = { boton: cuentaBoton, lista: cuentaMenu };
+        menus.push(menuCuenta);
+        cuentaBoton.addEventListener('click', function () {
+          var abrir = cuentaMenu.hidden;
+          cerrarMenus(menuCuenta);
+          cuentaMenu.hidden = !abrir;
+          cuentaBoton.setAttribute('aria-expanded', String(abrir));
+        });
+      }
 
       raiz.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
@@ -434,8 +464,12 @@
       document.addEventListener('click', function (e) { if (!raiz.contains(e.target)) cerrarMenus(); });
 
       raiz.appendChild(barra);
-      raiz.appendChild(usuario);
-      raiz.appendChild(salir);
+      if (cuenta) {
+        raiz.appendChild(cuenta);
+      } else {
+        raiz.appendChild(usuario);
+        raiz.appendChild(salir);
+      }
     },
   };
 

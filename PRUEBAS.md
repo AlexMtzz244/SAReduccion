@@ -75,14 +75,34 @@ auditoría siga siendo no bloqueante; y que un fallo SMTP esperado de
 notificaciones produzca un `WARN`, mientras que fallos de Oracle o inesperados
 en tareas asíncronas produzcan un único `ERROR` con traza.
 
-### B. Sintaxis JS y pruebas JSDOM de ambos módulos (106 verificaciones)
+### B. Sintaxis JS y pruebas JSDOM de ambos módulos (120 verificaciones definidas)
 Requieren **Node.js 16 o superior** y simulan las respuestas del backend sin necesitar Oracle, Docker ni navegador.
 - [`modulo-solicitante/pruebas/formulario.test.js`](modulo-solicitante/pruebas/formulario.test.js) (64 verificaciones): preguntas `ABIERTA`, `OPCION_UNICA` y `MIXTA`, validaciones en vivo, envío con token CSRF, manejo de errores (`400`, `401`, `403`, `409`, `500`), solicitud existente, flujo de reenvío (precarga, cambio de tipo, estados no permitidos), aspirantes, aislamiento de roles y XSS.
 - [`modulo-solicitante/pruebas/panel-solicitante.test.js`](modulo-solicitante/pruebas/panel-solicitante.test.js) (23 verificaciones): validación de login alumno/aspirante, flujo OTP de aspirante (`202` + reenvío `429` + confirmación), perfil sin CURP, convocatorias, retiro con CSRF, acciones por estado, XSS y aislamiento de roles.
-- [`modulo-administrativo/pruebas/panel-admin.test.js`](modulo-administrativo/pruebas/panel-admin.test.js) (19 verificaciones): bandeja, filtros (incluido `Retiradas`), ordenamiento, modal de respuestas, vista previa de correo, rechazo obligatorio, aplicación con comentario opcional, aviso manual (`422`), `<dialog>` de convocatorias, alta con validaciones, historial comparativo y XSS.
+- [`modulo-administrativo/pruebas/panel-admin.test.js`](modulo-administrativo/pruebas/panel-admin.test.js) (33 verificaciones): bandeja, filtros (incluido `Retiradas`), ordenamiento, modal de respuestas, vista previa de correo, rechazo obligatorio, aplicación con comentario opcional, aviso manual (`422`), menú de cuenta, eliminación protegida de convocatorias, formato de fechas `dd/mm/aaaa`, `<dialog>` de convocatorias, alta con validaciones, historial comparativo y XSS.
+
+> **Fallo conocido fuera de este cambio:** `npm test` se detiene en `panel-solicitante.test.js` porque espera tres elementos `.solicitud-card`, mientras que el panel actual genera una tabla. No se modificó ese módulo; las 120 verificaciones son el total definido en los tres archivos de prueba, no el resultado de una ejecución completa exitosa.
 
 ```powershell
-node --check modulo-compartido/js/itt-security.js modulo-administrativo/js/app.js modulo-administrativo/js/convocatorias-admin.js modulo-administrativo/js/convocatorias-crear-editar.js modulo-administrativo/js/historial-convocatorias.js modulo-administrativo/pruebas/panel-admin.test.js modulo-solicitante/js/app.js modulo-solicitante/js/formulario.js modulo-solicitante/pruebas/formulario.test.js modulo-solicitante/pruebas/panel-solicitante.test.js modulo-solicitante/pruebas/run-all.js modulo-solicitante/pruebas/rendimiento-e2e.js
+$archivosJS = @(
+  "modulo-compartido/js/itt-security.js",
+  "modulo-administrativo/js/app.js",
+  "modulo-administrativo/js/fecha-convocatoria.js",
+  "modulo-administrativo/js/convocatorias-admin.js",
+  "modulo-administrativo/js/convocatorias-crear-editar.js",
+  "modulo-administrativo/js/historial-convocatorias.js",
+  "modulo-administrativo/pruebas/panel-admin.test.js",
+  "modulo-solicitante/js/app.js",
+  "modulo-solicitante/js/formulario.js",
+  "modulo-solicitante/pruebas/formulario.test.js",
+  "modulo-solicitante/pruebas/panel-solicitante.test.js",
+  "modulo-solicitante/pruebas/run-all.js",
+  "modulo-solicitante/pruebas/rendimiento-e2e.js"
+)
+foreach ($archivo in $archivosJS) {
+  node --check $archivo
+  if ($LASTEXITCODE -ne 0) { throw "Error de sintaxis en $archivo" }
+}
 
 cd modulo-solicitante/pruebas
 npm test
@@ -116,7 +136,7 @@ Deben pasar **15 de 15** pruebas (`AuthenticationIntegrationTest`, `ApplicantAut
 > - `EstudianteRepositoryIntegrationTest` solo corre si defines `SAR_JDBC_TEST_NUMERO_CONTROL` con un estudiante específico de pruebas JDBC (`"ESTUDIANTE DE PRUEBA"`), distinto del seed.
 > - **Suite PL/SQL de auditoría y reglas de negocio:** Con Docker levantado, puedes ejecutar como `SA_REDUCCION` sin dejar datos residuales (usa `ROLLBACK` final):
 >   - [`docker/init-db/pruebas/07-auditoria-seguridad-test.sql`](docker/init-db/pruebas/07-auditoria-seguridad-test.sql) (8 comprobaciones de `PKG_SEGURIDAD` y `JOB_SEG_DEPURAR_AUDITORIA`).
->   - [`docker/init-db/pruebas/reglas-negocio-test.sql`](docker/init-db/pruebas/reglas-negocio-test.sql) (22 comprobaciones del ciclo completo de solicitudes, respuestas, retiro, reenvío, rechazo, autorización, cancelación, recálculo al aplicar, inmutabilidad de historiales, traslape de convocatorias y desambiguación de aspirantes).
+>   - [`docker/init-db/pruebas/reglas-negocio-test.sql`](docker/init-db/pruebas/reglas-negocio-test.sql) (25 comprobaciones del ciclo completo de solicitudes, respuestas, retiro, reenvío, rechazo, autorización, cancelación, recálculo al aplicar, inmutabilidad de historiales, eliminación segura de convocatorias, traslape y desambiguación de aspirantes).
 
 ### C. Pruebas E2E en vivo, cabeceras CSP y benchmark de rendimiento (`rendimiento-e2e.js`)
 Con la pila completa levantada (`http://localhost:8081`), ejecuta desde la raíz (lee las credenciales de `.env`):

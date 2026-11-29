@@ -248,10 +248,10 @@
           <legend class="inner-box-title float-none w-auto px-1">Fechas de convocatoria</legend>
           <p id="avisoEditarFechas" class="help-caption-itt mb-2"></p>
           <div class="row g-3">
-            <div class="col-md-6"><label class="form-label-itt" for="editarInicio">Inicio de solicitudes</label><input class="form-control" type="date" id="editarInicio" required /></div>
-            <div class="col-md-6"><label class="form-label-itt" for="editarFin">Fin de solicitudes</label><input class="form-control" type="date" id="editarFin" required /></div>
-            <div class="col-md-6"><label class="form-label-itt" for="editarAutorizacion">Límite de autorización</label><input class="form-control" type="date" id="editarAutorizacion" required /></div>
-            <div class="col-md-6"><label class="form-label-itt" for="editarAplicacion">Límite de aplicación</label><input class="form-control" type="date" id="editarAplicacion" required /></div>
+            <div class="col-md-6"><label class="form-label-itt" for="editarInicio">Inicio de solicitudes</label><input class="form-control" type="text" id="editarInicio" data-fecha-ddmmaaaa inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required /></div>
+            <div class="col-md-6"><label class="form-label-itt" for="editarFin">Fin de solicitudes</label><input class="form-control" type="text" id="editarFin" data-fecha-ddmmaaaa inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required /></div>
+            <div class="col-md-6"><label class="form-label-itt" for="editarAutorizacion">Límite de autorización</label><input class="form-control" type="text" id="editarAutorizacion" data-fecha-ddmmaaaa inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required /></div>
+            <div class="col-md-6"><label class="form-label-itt" for="editarAplicacion">Límite de aplicación</label><input class="form-control" type="text" id="editarAplicacion" data-fecha-ddmmaaaa inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required /></div>
           </div>
         </fieldset>
         <fieldset id="grupoEditarMontos" class="inner-fieldset-box mb-3">
@@ -269,8 +269,27 @@
         </div>
       </form>
     </dialog>
+    <dialog id="modalEliminarConvocatoria" class="admin-dialog admin-dialog--eliminar" aria-labelledby="tituloEliminarConvocatoria">
+      <div class="panel-itt-header">
+        <span id="tituloEliminarConvocatoria">Eliminar convocatoria</span>
+        <button type="button" id="cerrarEliminarSuperior" class="btn btn-sm btn-light" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="dialog-content">
+        <p id="textoEliminarConvocatoria" class="mb-2"></p>
+        <p class="text-danger small">Esta acción es permanente y no se puede deshacer.</p>
+        <div id="alertaEliminar" class="alert alert-danger d-none" role="alert"></div>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <button type="button" id="cancelarEliminar" class="btn-gray-itt">Cancelar</button>
+          <button type="button" id="confirmarEliminar" class="btn btn-danger">
+            <i class="fa-solid fa-trash-can"></i> Eliminar convocatoria
+          </button>
+        </div>
+      </div>
+    </dialog>
     <script src="/compartido/js/itt-security.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/fecha-convocatoria.js"></script>
+    <script src="js/fecha-convocatoria.js"></script>
     <script src="js/convocatorias-admin.js"></script>
   </body>
 </html>

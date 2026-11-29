@@ -112,6 +112,31 @@ const Http = {
     }
     return data;
   },
+
+  async delete(endpoint) {
+    if (window.ITTSecurity) {
+      return window.ITTSecurity.json(Config.apiBase + endpoint, {
+        method: 'DELETE',
+      });
+    }
+    const headers = {};
+    if (!this.csrfToken) throw new Error('Recargue la página para renovar la sesión.');
+    headers['X-CSRF-TOKEN'] = this.csrfToken;
+    const resp = await fetch(Config.apiBase + endpoint, {
+      method: 'DELETE',
+      headers,
+      credentials: 'same-origin',
+    });
+    const data = resp.status === 204 ? null : await resp.json().catch(() => ({}));
+    if (data?.csrfToken) this.csrfToken = data.csrfToken;
+    if (!resp.ok) {
+      const error = new Error(data?.message || data?.error || 'No se pudo completar la solicitud.');
+      error.status = resp.status;
+      error.payload = data;
+      throw error;
+    }
+    return data;
+  },
 };
 
 const AuthSession = {

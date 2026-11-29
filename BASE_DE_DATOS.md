@@ -451,7 +451,7 @@ Incluye `validar_aspirante`, `mis_solicitudes`, `mis_deducciones`, `crear_solici
 
 ### 7.3 `PKG_ADMINISTRADOR`
 
-Incluye `listar_estudiantes`, `listar_solicitudes`, `listar_convocatorias`, `listar_respuestas`, `listar_deducciones`, `crear_solicitud_estudiante`, `rechazar_solicitud`, `autorizar_deduccion`, `cancelar_deduccion`, `aplicar_deduccion`, `actualizar_fechas_convocatoria`, `actualizar_monto_oficial` y `consultar_correo_solicitud`.
+Incluye `listar_estudiantes`, `listar_solicitudes`, `listar_convocatorias`, `listar_respuestas`, `listar_deducciones`, `crear_solicitud_estudiante`, `rechazar_solicitud`, `autorizar_deduccion`, `cancelar_deduccion`, `aplicar_deduccion`, `actualizar_fechas_convocatoria`, `actualizar_monto_oficial`, `consultar_correo_solicitud` y `eliminar_convocatoria`. Esta última operación solo elimina convocatorias sin solicitudes ni historial de modificaciones y retira sus montos configurados dentro de la misma transacción.
 
 Las operaciones de autorización y aplicación conservan las reglas de estado y plazo. La aplicación recalcula el monto oficial y registra una nueva fotografía de los importes en `Historial_Deducciones`.
 

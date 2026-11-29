@@ -117,25 +117,25 @@
                         <div class="row g-3 mb-3">
                             <div class="col-md-6 col-lg-3">
                                 <label for="fechaInicio" class="form-label-itt">Inicio de solicitudes</label>
-                                <input type="date" class="form-control" id="fechaInicio" name="p_inicio" required>
+                                <input type="text" class="form-control" id="fechaInicio" name="p_inicio" data-fecha-ddmmaaaa inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required>
                                 <div class="help-caption-itt">Fecha 1: Apertura de recepción.</div>
                             </div>
 
                             <div class="col-md-6 col-lg-3">
                                 <label for="fechaFin" class="form-label-itt">Fin de solicitudes</label>
-                                <input type="date" class="form-control" id="fechaFin" name="p_fin" required>
+                                <input type="text" class="form-control" id="fechaFin" name="p_fin" data-fecha-ddmmaaaa inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required>
                                 <div class="help-caption-itt">Fecha 2: Cierre de recepción y reenvíos.</div>
                             </div>
 
                             <div class="col-md-6 col-lg-3">
                                 <label for="fechaAutorizacion" class="form-label-itt">Límite autorización</label>
-                                <input type="date" class="form-control" id="fechaAutorizacion" name="p_limite_autorizacion" required>
+                                <input type="text" class="form-control" id="fechaAutorizacion" name="p_limite_autorizacion" data-fecha-ddmmaaaa inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required>
                                 <div class="help-caption-itt">Fecha 3: Límite para aprobar/rechazar.</div>
                             </div>
 
                             <div class="col-md-6 col-lg-3">
                                 <label for="fechaAplicacion" class="form-label-itt">Límite aplicación</label>
-                                <input type="date" class="form-control" id="fechaAplicacion" name="p_limite_aplicacion" required>
+                                <input type="text" class="form-control" id="fechaAplicacion" name="p_limite_aplicacion" data-fecha-ddmmaaaa inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required>
                                 <div class="help-caption-itt">Fecha 4: Cierre para aplicar deducciones.</div>
                             </div>
                         </div>
@@ -183,6 +183,7 @@
 
     <script src="/compartido/js/itt-security.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/fecha-convocatoria.js"></script>
     <script src="js/convocatorias-crear-editar.js"></script>
 </body>
 </html>

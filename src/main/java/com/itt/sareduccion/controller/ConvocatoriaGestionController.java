@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -212,6 +213,37 @@ public class ConvocatoriaGestionController {
                 : "No se detectaron cambios en la convocatoria.");
         respuesta.put("idConvocatoria", idConvocatoria);
         respuesta.putAll(resultado);
+        return ResponseEntity.ok(respuesta);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> eliminarConvocatoria(
+            @PathVariable("id") Long idConvocatoria,
+            @RequestHeader(
+                    value = SessionAttributes.CSRF_HEADER,
+                    required = false) String csrfHeader,
+            HttpServletRequest request) {
+
+        HttpSession session = request.getSession(false);
+        if (!SessionAttributes.validCsrf(session, csrfHeader)) {
+            return error(HttpStatus.FORBIDDEN, "Token de seguridad invalido.");
+        }
+
+        SessionPrincipal principal = SessionAttributes.principal(session);
+        if (principal == null || principal.getRole() != AuthRole.ADMIN) {
+            return error(HttpStatus.UNAUTHORIZED, "Acceso no autorizado.");
+        }
+
+        if (idConvocatoria == null || idConvocatoria <= 0) {
+            return rechazoValidacion("eliminar_convocatoria", "ID_CONVOCATORIA_INVALIDO",
+                    HttpStatus.BAD_REQUEST,
+                    "El identificador de la convocatoria no es valido.");
+        }
+
+        service.eliminarConvocatoria(principal.getIdentity(), idConvocatoria);
+        Map<String, Object> respuesta = new LinkedHashMap<String, Object>();
+        respuesta.put("mensaje", "Convocatoria eliminada correctamente.");
+        respuesta.put("idConvocatoria", idConvocatoria);
         return ResponseEntity.ok(respuesta);
     }
 

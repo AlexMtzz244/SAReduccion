@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -68,6 +71,9 @@ class ConvocatoriaGestionControllerTest {
         mockMvc.perform(post("/api/admin/convocatorias").session(admin)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/admin/convocatorias/900010").session(admin))
                 .andExpect(status().isForbidden());
     }
 
@@ -137,6 +143,19 @@ class ConvocatoriaGestionControllerTest {
                 .content(cuerpo))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("No se encontro la convocatoria solicitada."));
+
+        mockMvc.perform(delete("/api/admin/convocatorias/900010").session(admin)
+                .header(SessionAttributes.CSRF_HEADER, csrf))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idConvocatoria").value(900010));
+        verify(service).eliminarConvocatoria("SA01", 900010L);
+
+        doThrow(new ReglaNegocioException("No se puede eliminar con solicitudes."))
+                .when(service).eliminarConvocatoria("SA01", 900011L);
+        mockMvc.perform(delete("/api/admin/convocatorias/900011").session(admin)
+                .header(SessionAttributes.CSRF_HEADER, csrf))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("No se puede eliminar con solicitudes."));
     }
 
     @Test

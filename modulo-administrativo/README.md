@@ -24,6 +24,7 @@ modulo-administrativo/
 │   └── historial-convocatorias.css→ Estilos del historial de convocatorias
 ├── js/
 │   ├── app.js                     → Lógica de login, bandeja, detalle y decisiones
+│   ├── fecha-convocatoria.js      → Entrada y conversión de fechas DD/MM/AAAA
 │   ├── convocatorias-admin.js     → Listado y edición de convocatorias
 │   ├── convocatorias-crear-editar.js → Alta y validación de convocatorias y montos
 │   └── historial-convocatorias.js → Consulta y filtros de historial de convocatorias
@@ -96,6 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
 | `GET`  | `/api/admin/convocatorias/{id}` | Detalle de convocatoria, montos vigentes y banderas de edición |
 | `POST` | `/api/admin/convocatorias` | Crear nueva convocatoria con montos iniciales |
 | `PUT`  | `/api/admin/convocatorias/{id}` | Actualizar fechas y montos de una convocatoria |
+| `DELETE` | `/api/admin/convocatorias/{id}` | Eliminar solo si no tiene solicitudes ni historial de modificaciones (`ADMIN` + CSRF) |
 | `GET`  | `/api/admin/convocatorias/{id}/historial` | Historial de cambios de fechas de la convocatoria |
 | `POST` | `/api/notificaciones` | Envío manual de un aviso al solicitante (`ADMIN` + CSRF) |
 
@@ -105,6 +107,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 - **Acceso administrativo:** presenta el formulario en una tarjeta compacta centrada bajo el encabezado institucional, con diseño adaptable; conserva los controles, el CAPTCHA compartido y el flujo de inicio de sesión existente.
 - **Seguridad y sesión:** todas las llamadas pasan por `ITTSecurity` (token CSRF automático y manejo de `401`/`403`) y cumplen la política CSP estricta sin scripts ni estilos en línea (ver [`../SEGURIDAD.md`](../SEGURIDAD.md)).
+- **Convocatorias:** las fechas se capturan y muestran como `dd/mm/aaaa` en estas pantallas; el cliente las convierte a ISO antes de enviarlas a la API. La eliminación confirma la acción en el panel y el servidor vuelve a validar que no existan solicitudes ni historial.
+- **Oracle existente:** el procedimiento nuevo y los conteos de elegibilidad están en [`../docker/init-db/05-crear-paquetes-permisos.sql`](../docker/init-db/05-crear-paquetes-permisos.sql). Como `init-db.sh` solo inicializa volúmenes vacíos, una base ya inicializada debe recompilar el paquete `PKG_ADMINISTRADOR` aplicando ese script como `SA_REDUCCION`; no hace falta borrar el volumen ni los datos.
 - **Modal de detalle:** se abre con `Modal.abrir('modal-detalle')` y se cierra con `Modal.cerrar('modal-detalle')`.
 - **Estadísticas y filtros:** las tarjetas se cargan en `PanelAdmin.cargarEstadisticas()` y el combo de estatus (`#filtro-estatus`: Todas, Pendientes, Autorizadas, Rechazadas, Canceladas, Aplicadas, Retiradas) filtra mediante `PanelAdmin.cargarSolicitudes()`, combinado con el combo de convocatoria y el buscador.
 - **Decisiones y montos:** el comentario es **obligatorio solo al rechazar** y opcional al aprobar, reautorizar o cancelar. El monto base se elige automáticamente por perfil (inscripción para aspirantes, reinscripción para estudiantes; el de ID más alto si hay varios).

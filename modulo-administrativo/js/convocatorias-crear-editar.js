@@ -56,17 +56,26 @@
 
     const periodoTexto = document.getElementById('periodo').value;
     const anioTexto = document.getElementById('anio').value.trim();
-    const fechaInicio = document.getElementById('fechaInicio').value;
-    const fechaFin = document.getElementById('fechaFin').value;
-    const fechaAutorizacion = document.getElementById('fechaAutorizacion').value;
-    const fechaAplicacion = document.getElementById('fechaAplicacion').value;
+    const fechaInicioTexto = document.getElementById('fechaInicio').value;
+    const fechaFinTexto = document.getElementById('fechaFin').value;
+    const fechaAutorizacionTexto = document.getElementById('fechaAutorizacion').value;
+    const fechaAplicacionTexto = document.getElementById('fechaAplicacion').value;
     const montoInternoTexto = document.getElementById('montoInterno').value.trim();
     const montoHomologadoTexto = document.getElementById('montoHomologado').value.trim();
 
-    if (!periodoTexto || !anioTexto || !fechaInicio || !fechaFin ||
-        !fechaAutorizacion || !fechaAplicacion ||
+    if (!periodoTexto || !anioTexto || !fechaInicioTexto || !fechaFinTexto ||
+        !fechaAutorizacionTexto || !fechaAplicacionTexto ||
         !montoInternoTexto || !montoHomologadoTexto) {
       mostrarAlerta('Todos los campos son obligatorios. Complete la información antes de guardar.');
+      return;
+    }
+
+    const fechaInicio = FechaConvocatoria.aISO(fechaInicioTexto);
+    const fechaFin = FechaConvocatoria.aISO(fechaFinTexto);
+    const fechaAutorizacion = FechaConvocatoria.aISO(fechaAutorizacionTexto);
+    const fechaAplicacion = FechaConvocatoria.aISO(fechaAplicacionTexto);
+    if (!fechaInicio || !fechaFin || !fechaAutorizacion || !fechaAplicacion) {
+      mostrarAlerta('Use el formato dd/mm/aaaa e ingrese fechas válidas.');
       return;
     }
 

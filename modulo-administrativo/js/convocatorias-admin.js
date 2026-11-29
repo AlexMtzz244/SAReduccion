@@ -7,6 +7,8 @@ const ListadoConvocatorias = {
   versionEditar: 0,
   editando: null,
   guardando: false,
+  eliminando: false,
+  eliminandoId: null,
 
   async iniciar() {
     const autorizado = await AuthSession.requireRole(
@@ -37,7 +39,9 @@ const ListadoConvocatorias = {
 
         if (!boton) return;
 
-        if (boton.dataset.accion === 'editar') {
+        if (boton.dataset.accion === 'eliminar') {
+          this.prepararEliminacion(boton.dataset.id);
+        } else if (boton.dataset.accion === 'editar') {
           this.abrirEdicion(boton.dataset.id);
         } else {
           this.verDetalle(boton.dataset.id);
@@ -89,6 +93,25 @@ const ListadoConvocatorias = {
         event.preventDefault();
         this.guardarEdicion();
       });
+
+    const modalEliminar = document.getElementById('modalEliminarConvocatoria');
+    const cerrarEliminar = () => {
+      if (this.eliminando) return;
+      this.eliminandoId = null;
+      modalEliminar.close();
+    };
+    document.getElementById('cerrarEliminarSuperior')
+      .addEventListener('click', cerrarEliminar);
+    document.getElementById('cancelarEliminar')
+      .addEventListener('click', cerrarEliminar);
+    document.getElementById('confirmarEliminar')
+      .addEventListener('click', () => this.confirmarEliminacion());
+    modalEliminar.addEventListener('cancel', event => {
+      if (this.eliminando) event.preventDefault();
+    });
+    modalEliminar.addEventListener('close', () => {
+      if (!this.eliminando) this.eliminandoId = null;
+    });
 
     await this.cargar();
   },
@@ -323,6 +346,21 @@ const ListadoConvocatorias = {
         '<i class="fa-solid fa-pen-to-square"></i> Editar';
 
       acciones.appendChild(editar);
+
+      if (c.tieneSolicitudes !== true) {
+        const eliminar = document.createElement('button');
+        eliminar.type = 'button';
+        eliminar.className = 'btn btn-outline-danger btn-sm';
+        eliminar.dataset.id = String(c.idConvocatoria);
+        eliminar.title = c.tieneHistorial === true
+          ? 'No se puede eliminar porque existen cambios en el historial.'
+          : 'Eliminar convocatoria sin solicitudes';
+        eliminar.innerHTML = '<i class="fa-solid fa-trash-can"></i> Eliminar';
+        eliminar.disabled = c.puedeEliminar !== true;
+        if (!eliminar.disabled) eliminar.dataset.accion = 'eliminar';
+        acciones.appendChild(eliminar);
+      }
+
       fila.appendChild(acciones);
       cuerpo.appendChild(fila);
     }
@@ -476,6 +514,47 @@ const ListadoConvocatorias = {
     destino.classList.remove('d-none');
   },
 
+  prepararEliminacion(id) {
+    const convocatoria = this.registros.find(
+      c => Number(c.idConvocatoria) === Number(id)
+    );
+    if (!convocatoria || convocatoria.puedeEliminar !== true) return;
+
+    this.eliminandoId = Number(id);
+    document.getElementById('textoEliminarConvocatoria').textContent =
+      `¿Confirma que desea eliminar la convocatoria #${id}?`;
+    document.getElementById('alertaEliminar').classList.add('d-none');
+    document.getElementById('modalEliminarConvocatoria').showModal();
+  },
+
+  async confirmarEliminacion() {
+    if (this.eliminando || !this.eliminandoId) return;
+    const id = this.eliminandoId;
+    const boton = document.getElementById('confirmarEliminar');
+    this.eliminando = true;
+    boton.disabled = true;
+    boton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Eliminando...';
+
+    try {
+      const resultado = await Http.delete(`/admin/convocatorias/${id}`);
+      const modal = document.getElementById('modalEliminarConvocatoria');
+      modal.close();
+      this.eliminandoId = null;
+      await this.cargar();
+      const aviso = document.getElementById('exitoListado');
+      aviso.textContent = resultado?.mensaje || 'Convocatoria eliminada correctamente.';
+      aviso.classList.remove('d-none');
+    } catch (error) {
+      const alerta = document.getElementById('alertaEliminar');
+      alerta.textContent = error.message || 'No se pudo eliminar la convocatoria.';
+      alerta.classList.remove('d-none');
+    } finally {
+      this.eliminando = false;
+      boton.disabled = false;
+      boton.innerHTML = '<i class="fa-solid fa-trash-can"></i> Eliminar convocatoria';
+    }
+  },
+
   // Consultar la convocatoria y precargar el formulario.
   async abrirEdicion(id) {
     const modal = document.getElementById(
@@ -556,7 +635,7 @@ const ListadoConvocatorias = {
 
         document.getElementById(campo).value = esMonto
           ? String(valor ?? '')
-          : String(valor ?? '').slice(0, 10);
+          : FechaConvocatoria.desdeISO(valor);
       });
 
       const fechas = c.puedeEditarFechas === true;
@@ -633,21 +712,28 @@ const ListadoConvocatorias = {
     const valor = campo =>
       document.getElementById(campo).value;
 
+    const fechasTexto = [
+      valor('editarInicio'),
+      valor('editarFin'),
+      valor('editarAutorizacion'),
+      valor('editarAplicacion')
+    ];
+
     const datos = {
       fechaInicio: permisoFechas
-        ? valor('editarInicio')
+        ? FechaConvocatoria.aISO(fechasTexto[0])
         : original.fechaInicio,
 
       fechaFin: permisoFechas
-        ? valor('editarFin')
+        ? FechaConvocatoria.aISO(fechasTexto[1])
         : original.fechaFin,
 
       fechaLimiteAutorizacion: permisoFechas
-        ? valor('editarAutorizacion')
+        ? FechaConvocatoria.aISO(fechasTexto[2])
         : original.fechaLimiteAutorizacion,
 
       fechaLimiteAplicacion: permisoFechas
-        ? valor('editarAplicacion')
+        ? FechaConvocatoria.aISO(fechasTexto[3])
         : original.fechaLimiteAplicacion,
 
       montoTrabajador: permisoMontos
@@ -664,6 +750,11 @@ const ListadoConvocatorias = {
       this.avisoEdicion(
         'Revisa los campos obligatorios y los límites permitidos.'
       );
+      return;
+    }
+
+    if (permisoFechas && fechasTexto.some((fecha, i) => !FechaConvocatoria.aISO(fecha))) {
+      this.avisoEdicion('Usa el formato dd/mm/aaaa e ingresa fechas válidas.');
       return;
     }
 

@@ -47,6 +47,9 @@ public class ConvocatoriaGestionService {
                 String estado = calcularEstado(inicio, fin, hoy);
                 convocatoria.put("estado", estado);
                 convocatoria.put("activa", "ACTIVA".equals(estado));
+                convocatoria.put("puedeEliminar",
+                        Boolean.FALSE.equals(convocatoria.get("tieneSolicitudes"))
+                                && Boolean.FALSE.equals(convocatoria.get("tieneHistorial")));
             }
 
             return convocatorias;
@@ -268,6 +271,24 @@ public class ConvocatoriaGestionService {
         }
     }
 
+    public void eliminarConvocatoria(String idAdministrador, Long idConvocatoria) {
+        if (idAdministrador == null || idAdministrador.trim().isEmpty()) {
+            throw rechazo("eliminar_convocatoria", "ADMIN_INVALIDO",
+                    "No se proporciono un administrador valido.");
+        }
+        if (idConvocatoria == null || idConvocatoria <= 0) {
+            throw rechazo("eliminar_convocatoria", "ID_CONVOCATORIA_INVALIDO",
+                    "El identificador de la convocatoria no es valido.");
+        }
+
+        try {
+            repository.eliminarConvocatoria(idAdministrador, idConvocatoria);
+            LOG.info("CONVOCATORIA_ELIMINADA idConvocatoria={}", idConvocatoria);
+        } catch (DataAccessException exception) {
+            throw traducirErrorOracle(exception, "eliminar_convocatoria");
+        }
+    }
+
     private void validarMonto(BigDecimal monto, String tipo, String operacion) {
         if (monto == null
                 || monto.signum() < 0
@@ -338,6 +359,12 @@ public class ConvocatoriaGestionService {
             case 20917:
                 return new ReglaNegocioException(
                         "Las fechas se superponen con otra convocatoria.");
+            case 20918:
+                return new ReglaNegocioException(
+                        "No se puede eliminar una convocatoria con solicitudes registradas.");
+            case 20919:
+                return new ReglaNegocioException(
+                        "No se puede eliminar una convocatoria con historial de modificaciones.");
 
             case 20870:
             case 20073:

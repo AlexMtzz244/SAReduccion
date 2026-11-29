@@ -27,12 +27,10 @@ const Fecha = {
   corta(valor) {
     const d = this.parse(valor);
     if (!d) return '—';
-    return d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
   },
   larga(valor) {
-    const d = this.parse(valor);
-    if (!d) return '—';
-    return d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+    return this.corta(valor);
   },
   conHora(valor) {
     const d = this.parse(valor);
@@ -197,8 +195,15 @@ const HistorialConvocatorias = {
   filtrar() {
     const admin = document.getElementById('filtro-administrador').value;
     const campo = document.getElementById('filtro-campo').value;
-    const desde = document.getElementById('filtro-desde').value;
-    const hasta = document.getElementById('filtro-hasta').value;
+    const desdeTexto = document.getElementById('filtro-desde').value.trim();
+    const hastaTexto = document.getElementById('filtro-hasta').value.trim();
+    const desde = FechaConvocatoria.aISO(desdeTexto);
+    const hasta = FechaConvocatoria.aISO(hastaTexto);
+    if ((desdeTexto && !desde) || (hastaTexto && !hasta)) {
+      this.alerta('error', 'Usa el formato dd/mm/aaaa e ingresa fechas válidas para filtrar.');
+      return [];
+    }
+    this.alerta('', '');
 
     return this.registros.filter((r) => {
       const dia = Fecha.soloDia(r.fechaRegistro);
