@@ -46,32 +46,32 @@ END;
 -- ALTER SEQUENCE.
 
 PROMPT === Personas de demostracion ===
-INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre)
-SELECT '21281181','Sofia','López','Hernández','Ingenieria en Sistemas Computacionales',5 FROM dual
+INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre,correo)
+SELECT '21281181','Sofia','López','Hernández','Ingenieria en Sistemas Computacionales',5,'212811810@toluca.tecnm.mx' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM Estudiantes WHERE numero_control = '21281181');
-INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre)
-SELECT 'C21281182','Juan','Hernandez','Cruz','Ingenieria Industrial',6 FROM dual
+INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre,correo)
+SELECT 'C21281182','Juan','Hernandez','Cruz','Ingenieria Industrial',6,'C212811820@toluca.tecnm.mx' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM Estudiantes WHERE numero_control = 'C21281182');
-INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre)
-SELECT 'B21281183','Valeria','Lopez','Mendoza','Ingenieria en Tecnologias de la Informacion',4 FROM dual
+INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre,correo)
+SELECT 'B21281183','Valeria','Lopez','Mendoza','Ingenieria en Tecnologias de la Informacion',4,'B212811830@toluca.tecnm.mx' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM Estudiantes WHERE numero_control = 'B21281183');
-INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre)
-SELECT 'BC21281184','Carlos Eduardo','Ramirez','Torres','Ingenieria Electromecanica',8 FROM dual
+INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre,correo)
+SELECT 'BC21281184','Carlos Eduardo','Ramirez','Torres','Ingenieria Electromecanica',8,'BC212811840@toluca.tecnm.mx' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM Estudiantes WHERE numero_control = 'BC21281184');
-INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre)
-SELECT '21281185','Fernanda','Castillo','Vega','Ingenieria Quimica',3 FROM dual
+INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre,correo)
+SELECT '21281185','Fernanda','Castillo','Vega','Ingenieria Quimica',3,'212811850@toluca.tecnm.mx' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM Estudiantes WHERE numero_control = '21281185');
-INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre)
-SELECT '21281186','Miguel Angel','Navarro','Ruiz','Ingenieria Quimica',7 FROM dual
+INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre,correo)
+SELECT '21281186','Miguel Angel','Navarro','Ruiz','Ingenieria Quimica',7,'212811860@toluca.tecnm.mx' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM Estudiantes WHERE numero_control = '21281186');
-INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre)
-SELECT '21281187','Daniela','Ortega','Flores','Ingenieria en Logistica',2 FROM dual
+INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre,correo)
+SELECT '21281187','Daniela','Ortega','Flores','Ingenieria en Logistica',2,'212811870@toluca.tecnm.mx' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM Estudiantes WHERE numero_control = '21281187');
-INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre)
-SELECT '21281188','Jorge Luis','Sanchez','Reyes','Ingenieria en Gestion Empresarial',9 FROM dual
+INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre,correo)
+SELECT '21281188','Jorge Luis','Sanchez','Reyes','Ingenieria en Gestion Empresarial',9,'212811880@toluca.tecnm.mx' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM Estudiantes WHERE numero_control = '21281188');
-INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre)
-SELECT '21281189','Mariana Isabel','Cervantes','Silva','Ingenieria Ambiental',5 FROM dual
+INSERT INTO Estudiantes(numero_control,nombre,primer_apellido,segundo_apellido,carrera,semestre,correo)
+SELECT '21281189','Mariana Isabel','Cervantes','Silva','Ingenieria Ambiental',5,'212811890@toluca.tecnm.mx' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM Estudiantes WHERE numero_control = '21281189');
 INSERT INTO Administradores(id_administrador,nombre,primer_apellido,segundo_apellido)
 SELECT 'SA01','Juan','Ramirez','Ortega' FROM dual

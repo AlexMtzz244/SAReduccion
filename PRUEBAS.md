@@ -184,32 +184,7 @@ Valida cabeceras HTTP y CSP estricta sin `unsafe-inline` en Nginx, rechazos `401
 
 ---
 
-## 5. Pruebas reales de correo SMTP (OTP y notificaciones) con Mailpit
-
-1. Inicia un servidor SMTP local de captura (**Mailpit**, ya disponible en Docker) dentro de la misma red `sareduccion-net`:
-   ```powershell
-   docker run -d --rm --name sareduccion-mailpit --network sareduccion-net -p 8025:8025 -p 1025:1025 axllent/mailpit:latest
-   ```
-2. Agrega temporalmente estas variables al final de tu `.env`:
-   ```env
-   SPRING_MAIL_HOST=sareduccion-mailpit
-   SPRING_MAIL_PORT=1025
-   SAR_MAIL_FROM=sar@toluca.tecnm.mx
-   SAR_OTP_ENABLED=true
-   ```
-3. Recrea solo el contenedor `backend` para tomar la nueva configuración:
-   ```powershell
-   docker compose --profile full-stack up -d backend
-   ```
-4. Prueba los tres flujos reales y observa los correos en **`http://localhost:8025`**:
-   - **OTP de aspirante:** Inicia sesión con `F2026A001` / `MOPA080512MDFRNN01`. La interfaz mostrará el paso de código temporal (HTTP `202`); copia el código de 6 dígitos que llegó a Mailpit, ingrésalo y verifica que completa la sesión. Prueba también **Reenviar código**.
-   - **Aviso manual:** Como `SA01`, abre el detalle de una solicitud de **aspirante** (p. ej. `F2026A001`), escribe un mensaje en *Enviar aviso* y confirma que llega a Mailpit (si pruebas con una solicitud de estudiante sin correo institucional, debe avisar `422` sin correo disponible).
-   - **Aviso automático:** Aprueba, rechaza, cancela o aplica una deducción de una solicitud de **aspirante** (sin comentario y con `<script>` en el comentario para comprobar que el correo HTML lo escapa correctamente y llega de forma asíncrona).
-5. **Limpieza al terminar:** Quita/comenta las 4 variables temporales de `.env`, ejecuta `docker compose --profile full-stack up -d backend` y detén Mailpit con `docker rm -f sareduccion-mailpit`.
-
----
-
-## 6. Pruebas rápidas de seguridad, rutas unificadas y auditoría
+## 5. Pruebas rápidas de seguridad, rutas unificadas y auditoría
 
 Con los contenedores corriendo, puedes validar rápidamente desde PowerShell:
 
@@ -242,7 +217,7 @@ curl.exe -s -I http://localhost:8081/administrativo/convocatorias-admin.html
 
 ---
 
-## 7. Resultados de verificación registrados (25 de noviembre de 2026)
+## 6. Resultados de verificación registrados (25 de noviembre de 2026)
 
 | Suite / Verificación | Resultado | Detalle observado |
 | --- | --- | --- |
@@ -252,7 +227,6 @@ curl.exe -s -I http://localhost:8081/administrativo/convocatorias-admin.html
 | PL/SQL `PKG_SEGURIDAD` | **8 / 8** | Transacción autónoma, truncado, validaciones, `JOB_SEG_DEPURAR_AUDITORIA` habilitado |
 | PL/SQL reglas de negocio | **22 / 22** | Ciclo completo + inmutabilidad + `ROLLBACK` limpio |
 | E2E en vivo + CSP + rendimiento | **22 / 22** | `p50` de `8.9 ms` a `13.1 ms`; `p95` de `12.4 ms` a `31.8 ms` (25 reqs, 5 concurrentes, 100% HTTP 200) sobre seed de desarrollo |
-| OTP + SMTP en vivo (Mailpit) | **Exitoso** | Aspirante `F2026A001` (`202` -> código 6 dígitos en Mailpit -> `200 APPLICANT`) + aviso manual `204` recibido |
 | Respaldo y restauración (`expdp`/`impdp`) | **Exitoso** | `expdp` 23 tablas (SHA-256 verificado); `impdp` en esquema temporal `SA_REDUCCION_REST` (23 tablas, 6/6 paquetes `VALID`, 17 secuencias, 24 triggers) |
 | Compatibilidad navegadores (`RNF-32`) | **Parcial** | Verificado en **Chrome real** (`1280x800` y móvil `390x844` sobre `http://localhost:8081`): las 8 vistas (login/panel/formulario solicitante y login/bandeja/convocatorias/crear/historial administrativo) pasaron con **0 errores JS**, **0 violaciones CSP** y **0 overflow horizontal** en móvil; auditoría estática superada. Pendiente prueba manual en Firefox y Safari físicos. |
 
@@ -266,7 +240,7 @@ curl.exe -s -I http://localhost:8081/administrativo/convocatorias-admin.html
 
 ---
 
-## 8. Escenarios que NO aplican aún (pendientes fuera de alcance)
+## 7. Escenarios que NO aplican aún (pendientes fuera de alcance)
 
 - **Notificaciones por correo a estudiantes:** Aún no existe tabla/servicio institucional de correos para alumnos.
 - **Generación de recibos y sistema de pagos:** El flujo termina en deducción `APLICADO`.

@@ -7,12 +7,6 @@ La implementación se mantiene en la rama `equipo-6/notificaciones`. El proveedo
 SMTP elegido es Brevo; el encargado administra sus credenciales. El backend utiliza esos valores
 desde el entorno del contenedor.
 
-La [demo pública de Vercel](https://sareduccion-notificaciones.vercel.app)
-comparte la plantilla HTML con el backend. Usa un folio ficticio y un envío
-SMTP real protegido con clave privada y lista de destinatarios. La
-[guía de entrega al superadministrador](demo-notificaciones/README.md) explica
-Brevo, Vercel, el contenedor Azure y las comprobaciones pendientes en Oracle 12c.
-
 ## Índice
 
 - [Flujo y cobertura](#flujo-y-cobertura)
@@ -22,7 +16,6 @@ Brevo, Vercel, el contenedor Azure y las comprobaciones pendientes en Oracle 12c
 - [Referencia de configuración SMTP](#referencia-de-configuración-smtp)
 - [Oracle e integración con dev y main](#oracle-e-integración-con-dev-y-main)
 - [Comprobación de los envíos](#comprobación-de-los-envíos)
-- [Pruebas locales con Mailpit](#pruebas-locales-con-mailpit)
 - [API y archivos de mantenimiento](#api-y-archivos-de-mantenimiento)
 - [Diagnóstico](#diagnóstico)
 - [Pendientes de integración](#pendientes-de-integración)
@@ -112,15 +105,15 @@ TLS_CERT_PATH=/ruta/absoluta/al/fullchain.pem
 TLS_KEY_PATH=/ruta/absoluta/a/privkey.pem
 
 SPRING_MAIL_HOST=smtp-relay.brevo.com
-SPRING_MAIL_PORT=587
+SPRING_MAIL_PORT=465
 SPRING_MAIL_USERNAME=usuario-smtp-indicado-por-brevo
 SPRING_MAIL_PASSWORD=clave-smtp-del-entorno
 SAR_MAIL_FROM=avisos@dominio.example
 SMTP_AUTH=true
 
-SMTP_STARTTLS_ENABLE=true
-SMTP_STARTTLS_REQUIRED=true
-SMTP_SSL_ENABLE=false
+SMTP_STARTTLS_ENABLE=false
+SMTP_STARTTLS_REQUIRED=false
+SMTP_SSL_ENABLE=true
 SMTP_TEST_CONNECTION=true
 SMTP_ALLOW_PLAINTEXT=false
 
@@ -138,17 +131,24 @@ a `true` en producción para comprobar la conexión durante el arranque.
 
 ### 2. Elegir el modo de cifrado
 
-Para **STARTTLS**, usa el ejemplo anterior con el puerto del proveedor, habitualmente
-587. El complemento exige que la negociación STARTTLS sea obligatoria.
+Para **TLS implícito** (recomendado con Brevo y el runtime Java 8 actual), usa el
+ejemplo anterior: puerto 465, `SMTP_SSL_ENABLE=true` y ambas opciones STARTTLS en
+`false`.
 
-Para **TLS implícito**, cambia estas cuatro variables. El puerto habitual es 465.
+Para **STARTTLS**, cambia estas cuatro variables. El puerto habitual es 587.
 
 ```dotenv
-SPRING_MAIL_PORT=465
-SMTP_STARTTLS_ENABLE=false
-SMTP_STARTTLS_REQUIRED=false
-SMTP_SSL_ENABLE=true
+SPRING_MAIL_PORT=587
+SMTP_STARTTLS_ENABLE=true
+SMTP_STARTTLS_REQUIRED=true
+SMTP_SSL_ENABLE=false
 ```
+
+El runtime `eclipse-temurin:8-jre-alpine` (Java 8) no negocia los cifrados ECDHE
+que Brevo exige en `smtp-relay.brevo.com:587`, por lo que el arranque falla con
+`SSLHandshakeException: handshake_failure`. El modo TLS implícito en 465 sí es
+compatible con ese JRE. Si se migra el runtime a Java 11/17, puede volver a usarse
+587 con STARTTLS.
 
 Para un relay que autorice el envío sin autenticación, establece `SMTP_AUTH=false`
 y deja vacíos `SPRING_MAIL_USERNAME` y `SPRING_MAIL_PASSWORD`. La configuración
@@ -229,7 +229,7 @@ de la aplicación y funcionan como variables del contenedor.
 | `SAR_MAIL_FROM` | Dirección de remitente autorizada por el proveedor. |
 | `SMTP_AUTH` | `true` exige usuario y contraseña. `false` permite relay sin autenticación. |
 | `SMTP_STARTTLS_ENABLE` | Habilita STARTTLS. Desactivar al usar TLS implícito. |
-| `SMTP_STARTTLS_REQUIRED` | Exige STARTTLS en el Compose principal. El complemento de producción lo ajusta a `SMTP_STARTTLS_ENABLE`. |
+| `SMTP_STARTTLS_REQUIRED` | Exige que la negociación STARTTLS sea obligatoria. Predeterminado `false` al usar TLS implícito. |
 | `SMTP_SSL_ENABLE` | Habilita TLS implícito desde la conexión. |
 | `SMTP_TEST_CONNECTION` | Comprueba la conexión al arrancar con el perfil de producción. Usar `true` para la puesta en marcha. |
 | `SMTP_ALLOW_PLAINTEXT` | Excepción explícita para un relay interno sin cifrado. Valor normal `false`. |
@@ -328,61 +328,13 @@ de Compose se realiza con `config --quiet`. Las pruebas con dobles de envío
 se complementan con la entrega al proveedor elegido.
 
 La suite integrada sin pruebas `*IntegrationTest` pasó 97 pruebas Java
-(0 fallos y 0 errores). La demo Node pasó 6 pruebas de plantillas, validación
-y envío con transporte simulado. Estas pruebas no sustituyen la comprobación
+(0 fallos y 0 errores). Estas pruebas no sustituyen la comprobación
 con Oracle 12c y el contenedor Azure reales.
 
 Antes de aprobar el despliegue, el encargado debe registrar el commit o la imagen
 probados, el modo SMTP, los resultados de los casos anteriores y la recepción
 en los buzones de prueba. Las credenciales se conservan en la configuración
 del entorno.
-
-## Pruebas locales con Mailpit
-
-Mailpit captura los correos durante el desarrollo local. Para un entorno nuevo,
-crea `.env` desde `.env.example`, completa Oracle y activa los datos ficticios
-con `SAR_LOAD_DEV_SEED=true`.
-
-Crea `compose.mailpit.yml` junto al Compose principal.
-
-```yaml
-services:
-  mailpit:
-    image: axllent/mailpit:latest
-    ports:
-      - "127.0.0.1:8025:8025"
-```
-
-En `.env`, establece todos estos valores de correo para sustituir la configuración
-de cifrado de desarrollo anterior.
-
-```dotenv
-SPRING_PROFILES_ACTIVE=dev
-SPRING_MAIL_HOST=mailpit
-SPRING_MAIL_PORT=1025
-SPRING_MAIL_USERNAME=
-SPRING_MAIL_PASSWORD=
-SAR_MAIL_FROM=sar@example.test
-SMTP_AUTH=false
-SMTP_STARTTLS_ENABLE=false
-SMTP_STARTTLS_REQUIRED=false
-SMTP_SSL_ENABLE=false
-SMTP_TEST_CONNECTION=false
-```
-
-```bash
-docker compose --env-file .env \
-  -f docker-compose.yml -f compose.mailpit.yml \
-  --profile full-stack up -d --build
-```
-
-Abre el [panel administrativo](http://localhost:8081/administrativo/login.html)
-y el [buzón de pruebas](http://localhost:8025/). El puerto del panel corresponde a
-`FRONTEND_PORT`. El backend usa `mailpit:1025` dentro de la red de Compose.
-
-En Apple Silicon, las imágenes seleccionadas por el proyecto pueden requerir
-`platform: linux/amd64` en `oracle-db` y `backend` del archivo adicional.
-La emulación puede aumentar el tiempo de arranque.
 
 ## API y archivos de mantenimiento
 

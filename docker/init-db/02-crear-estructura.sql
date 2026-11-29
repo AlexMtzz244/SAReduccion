@@ -129,7 +129,11 @@ CREATE TABLE Estudiantes (
     segundo_apellido VARCHAR2(50),
     carrera          VARCHAR2(100),
     semestre         NUMBER(2),
-    CONSTRAINT ck_estudiantes_semestre CHECK (semestre IS NULL OR semestre BETWEEN 1 AND 20)
+    correo           VARCHAR2(254),
+    CONSTRAINT ck_estudiantes_semestre CHECK (semestre IS NULL OR semestre BETWEEN 1 AND 20),
+    CONSTRAINT ck_estudiantes_correo CHECK (
+        correo IS NULL OR REGEXP_LIKE(correo, '^[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@toluca\.tecnm\.mx$', 'i')
+    )
 );
 
 -- ------------------------------------------------------------------------

@@ -161,21 +161,7 @@ validación de configuración y comprobación de conexión al arrancar.
 | Elegir puerto, autenticación y TLS | [Referencia SMTP](NOTIFICACIONES.md#referencia-de-configuración-smtp) |
 | Integrar Oracle, dev y main | [Integración](NOTIFICACIONES.md#oracle-e-integración-con-dev-y-main) |
 | Probar la recepción y resolver errores | [Comprobación de envíos](NOTIFICACIONES.md#comprobación-de-los-envíos) y [diagnóstico](NOTIFICACIONES.md#diagnóstico) |
-| Probar localmente con Mailpit | [Prueba local](NOTIFICACIONES.md#pruebas-locales-con-mailpit) |
 
-La cobertura actual del destinatario corresponde a aspirantes. La entrega
+La cobertura del destinatario abarca aspirantes y estudiantes. La entrega
 desde el contenedor de Azure se verifica en la puesta en marcha. La guía
 detalla las dependencias y los pendientes de integración.
-
-### Demo en Vercel y guía para el superadministrador
-
-[**Abrir la demo de notificaciones**](https://sareduccion-notificaciones.vercel.app).
-Permite revisar las cuatro plantillas e intentar un correo real con Brevo a un
-buzón autorizado, usando la clave privada de demostración. El folio de la demo
-es ficticio. La consulta y actualización reales de Oracle pertenecen al
-proyecto completo.
-
-La [guía de Vercel, Brevo, Azure y Oracle 12c](demo-notificaciones/README.md)
-explica la configuración, las pruebas y las dependencias del despliegue.
-La compatibilidad completa con la instancia Oracle 12c debe verificarse junto
-con el equipo de base de datos.

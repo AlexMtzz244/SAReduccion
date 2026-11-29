@@ -486,9 +486,13 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
  PROCEDURE consultar_correo_solicitud(p_id_administrador VARCHAR2,p_solicitud NUMBER,p_correo OUT VARCHAR2) IS
  BEGIN
   PKG_SOLICITUDES_CORE.validar_administrador(p_id_administrador);
-  SELECT a.correo INTO p_correo
+  -- El destinatario se resuelve desde el perfil del solicitante: aspirante
+  -- (ficha/periodo/anio) o estudiante (numero de control). Una solicitud
+  -- pertenece a uno u otro, por lo que COALESCE devuelve el correo que exista.
+  SELECT COALESCE(a.correo, e.correo) INTO p_correo
     FROM Solicitudes s
     LEFT JOIN Aspirantes a ON a.ficha=s.ficha AND a.periodo=s.periodo AND a.anio=s.anio
+    LEFT JOIN Estudiantes e ON e.numero_control=s.num_control
    WHERE s.id_solicitud=p_solicitud;
  EXCEPTION WHEN NO_DATA_FOUND THEN p_correo:=NULL;
  END;
