@@ -138,11 +138,14 @@ INSERT INTO Monto_Reinscripciones(id_monto_reinscripcion,monto_pago)
 VALUES(seq_monto_reinscripciones.NEXTVAL,1600);
 
 PROMPT === Preguntas y opciones con IDs generados por secuencia ===
--- Ocho preguntas: cuatro por formulario. La clave del trabajador (o del
--- homologado) se pregunta primero, seguida del nombre completo.
+-- Doce preguntas por formulario. Las cuatro primeras conservan el orden
+-- original (clave, nombre, parentesco y observaciones); despues se agregan
+-- adscripcion, elegibilidad, documentacion del parentesco y declaraciones.
 DECLARE
  p1 NUMBER;p2 NUMBER;p3 NUMBER;p4 NUMBER;
  p5 NUMBER;p6 NUMBER;p7 NUMBER;p8 NUMBER;
+ p9 NUMBER;p10 NUMBER;p11 NUMBER;p12 NUMBER;p13 NUMBER;p14 NUMBER;p15 NUMBER;p16 NUMBER;
+ p17 NUMBER;p18 NUMBER;p19 NUMBER;p20 NUMBER;p21 NUMBER;p22 NUMBER;p23 NUMBER;p24 NUMBER;
  o1 NUMBER;o2 NUMBER;o3 NUMBER;o4 NUMBER;o5 NUMBER;o6 NUMBER;
 BEGIN
  INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
@@ -161,14 +164,62 @@ BEGIN
  VALUES(seq_preguntas.NEXTVAL,'Parentesco con el trabajador homologado','S',3) RETURNING id_pregunta INTO p7;
  INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
  VALUES(seq_preguntas.NEXTVAL,'Cuenta con comprobante de homologacion','S',2) RETURNING id_pregunta INTO p8;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Área o departamento donde labora el trabajador','S',1) RETURNING id_pregunta INTO p9;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'¿El trabajador se encuentra activo?','S',2) RETURNING id_pregunta INTO p10;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Antigüedad del trabajador en la institución','S',2) RETURNING id_pregunta INTO p11;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'¿Cuenta con documento que acredite el parentesco?','S',2) RETURNING id_pregunta INTO p12;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Documento que acredita el parentesco','S',3) RETURNING id_pregunta INTO p13;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Los datos del trabajador coinciden con el documento de parentesco','S',2) RETURNING id_pregunta INTO p14;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'¿Confirma que la información proporcionada es verdadera?','S',2) RETURNING id_pregunta INTO p15;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Situación particular que deba conocer la institución (opcional)','N',1) RETURNING id_pregunta INTO p16;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Institución o dependencia que emitió la homologación','S',1) RETURNING id_pregunta INTO p17;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'¿El documento de homologación se encuentra vigente?','S',2) RETURNING id_pregunta INTO p18;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Antigüedad del trabajador homologado en la institución','S',2) RETURNING id_pregunta INTO p19;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'¿El trabajador homologado se encuentra activo?','S',2) RETURNING id_pregunta INTO p20;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Documento que acredita el parentesco con el trabajador homologado','S',3) RETURNING id_pregunta INTO p21;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Los datos del trabajador homologado coinciden con el documento de parentesco','S',2) RETURNING id_pregunta INTO p22;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'¿Confirma que la información del trabajador homologado es verdadera?','S',2) RETURNING id_pregunta INTO p23;
+ INSERT INTO Preguntas(id_pregunta,texto_pregunta,obligatoria,tipo_pregunta)
+ VALUES(seq_preguntas.NEXTVAL,'Observaciones del trámite de homologación (opcional)','N',1) RETURNING id_pregunta INTO p24;
  INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p1,1);
  INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p2,2);
  INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p3,3);
  INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p4,4);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p9,5);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p10,6);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p11,7);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p12,8);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p13,9);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p14,10);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p15,11);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(1,p16,12);
  INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p5,1);
  INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p6,2);
  INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p7,3);
  INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p8,4);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p17,5);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p18,6);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p19,7);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p20,8);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p21,9);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p22,10);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p23,11);
+ INSERT INTO Formulario_Preguntas(id_formulario,id_pregunta,orden) VALUES(2,p24,12);
  INSERT INTO Opciones(id_opcion,texto_opcion,orden,id_pregunta,requiere_especificacion)
  VALUES(seq_opciones.NEXTVAL,'Hijo o hija',1,p3,0) RETURNING id_opcion INTO o1;
  INSERT INTO Opciones(id_opcion,texto_opcion,orden,id_pregunta,requiere_especificacion)
@@ -181,6 +232,51 @@ BEGIN
  VALUES(seq_opciones.NEXTVAL,'Si',1,p8,0) RETURNING id_opcion INTO o5;
  INSERT INTO Opciones(id_opcion,texto_opcion,orden,id_pregunta,requiere_especificacion)
  VALUES(seq_opciones.NEXTVAL,'No',2,p8,0) RETURNING id_opcion INTO o6;
+ INSERT ALL
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Sí',1,p10,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No',2,p10,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No conozco el dato',3,p10,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Menos de 6 meses',1,p11,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('De 6 meses a 1 año',2,p11,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('De 1 a 5 años',3,p11,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('De 5 a 10 años',4,p11,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Más de 10 años',5,p11,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No conozco el dato',6,p11,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Sí',1,p12,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No',2,p12,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Se encuentra en trámite',3,p12,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Acta de nacimiento',1,p13,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Acta de matrimonio',2,p13,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Otro (especifique)',3,p13,1)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No cuenta con documento',4,p13,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Sí',1,p14,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No',2,p14,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No aplica',3,p14,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No lo sé',4,p14,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Sí',1,p15,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No',2,p15,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Sí',1,p18,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No',2,p18,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Se encuentra en trámite',3,p18,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Menos de 6 meses',1,p19,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('De 6 meses a 1 año',2,p19,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('De 1 a 5 años',3,p19,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('De 5 a 10 años',4,p19,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Más de 10 años',5,p19,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No conozco el dato',6,p19,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Sí',1,p20,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No',2,p20,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No conozco el dato',3,p20,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Acta de nacimiento',1,p21,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Acta de matrimonio',2,p21,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Otro (especifique)',3,p21,1)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Sí',1,p22,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No',2,p22,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No aplica',3,p22,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No lo sé',4,p22,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('Sí',1,p23,0)
+  INTO Opciones(texto_opcion,orden,id_pregunta,requiere_especificacion) VALUES('No',2,p23,0)
+ SELECT * FROM dual;
 END;
 /
 
@@ -188,7 +284,11 @@ PROMPT === Solicitudes creadas y cambiadas mediante paquetes PL/SQL ===
 DECLARE
  v_conv NUMBER; v_mi NUMBER;v_mr NUMBER;
  v_p1 NUMBER;v_p2 NUMBER;v_p3 NUMBER;v_p5 NUMBER;v_p6 NUMBER;v_p7 NUMBER;v_p8 NUMBER;
+ v_p9 NUMBER;v_p10 NUMBER;v_p11 NUMBER;v_p12 NUMBER;v_p13 NUMBER;v_p14 NUMBER;v_p15 NUMBER;
+ v_p17 NUMBER;v_p18 NUMBER;v_p19 NUMBER;v_p20 NUMBER;v_p21 NUMBER;v_p22 NUMBER;v_p23 NUMBER;
  v_o1 NUMBER;v_o2 NUMBER;v_o3 NUMBER;v_o4 NUMBER;v_o5 NUMBER;v_o6 NUMBER;
+ v_oact NUMBER;v_oant NUMBER;v_odoc NUMBER;v_otip NUMBER;v_odat NUMBER;v_odec NUMBER;
+ v_ohvig NUMBER;v_ohant NUMBER;v_ohact NUMBER;v_ohtip NUMBER;v_ohdat NUMBER;v_ohdec NUMBER;
  j1 CLOB;j1_otro CLOB;j2 CLOB;j2_otro CLOB;
  v_ficha VARCHAR2(18);v_periodo NUMBER;v_anio NUMBER;
  FUNCTION resp_abierta(p_p NUMBER,p_texto VARCHAR2) RETURN VARCHAR2 IS
@@ -258,17 +358,57 @@ BEGIN
  SELECT id_opcion INTO v_o4 FROM Opciones WHERE id_pregunta=v_p7 AND orden=2;
  SELECT id_opcion INTO v_o5 FROM Opciones WHERE id_pregunta=v_p8 AND orden=1;
  SELECT id_opcion INTO v_o6 FROM Opciones WHERE id_pregunta=v_p8 AND orden=2;
- -- Cada formulario se responde en el orden en que lo presenta el sistema:
- -- clave del trabajador, nombre completo, parentesco y, en el homologado,
- -- el comprobante. Las observaciones son opcionales y no se envian.
+ SELECT id_pregunta INTO v_p9 FROM Preguntas WHERE texto_pregunta='Área o departamento donde labora el trabajador';
+ SELECT id_pregunta INTO v_p10 FROM Preguntas WHERE texto_pregunta='¿El trabajador se encuentra activo?';
+ SELECT id_pregunta INTO v_p11 FROM Preguntas WHERE texto_pregunta='Antigüedad del trabajador en la institución';
+ SELECT id_pregunta INTO v_p12 FROM Preguntas WHERE texto_pregunta='¿Cuenta con documento que acredite el parentesco?';
+ SELECT id_pregunta INTO v_p13 FROM Preguntas WHERE texto_pregunta='Documento que acredita el parentesco';
+ SELECT id_pregunta INTO v_p14 FROM Preguntas WHERE texto_pregunta='Los datos del trabajador coinciden con el documento de parentesco';
+ SELECT id_pregunta INTO v_p15 FROM Preguntas WHERE texto_pregunta='¿Confirma que la información proporcionada es verdadera?';
+ SELECT id_pregunta INTO v_p17 FROM Preguntas WHERE texto_pregunta='Institución o dependencia que emitió la homologación';
+ SELECT id_pregunta INTO v_p18 FROM Preguntas WHERE texto_pregunta='¿El documento de homologación se encuentra vigente?';
+ SELECT id_pregunta INTO v_p19 FROM Preguntas WHERE texto_pregunta='Antigüedad del trabajador homologado en la institución';
+ SELECT id_pregunta INTO v_p20 FROM Preguntas WHERE texto_pregunta='¿El trabajador homologado se encuentra activo?';
+ SELECT id_pregunta INTO v_p21 FROM Preguntas WHERE texto_pregunta='Documento que acredita el parentesco con el trabajador homologado';
+ SELECT id_pregunta INTO v_p22 FROM Preguntas WHERE texto_pregunta='Los datos del trabajador homologado coinciden con el documento de parentesco';
+ SELECT id_pregunta INTO v_p23 FROM Preguntas WHERE texto_pregunta='¿Confirma que la información del trabajador homologado es verdadera?';
+ SELECT id_opcion INTO v_oact FROM Opciones WHERE id_pregunta=v_p10 AND orden=1;
+ SELECT id_opcion INTO v_oant FROM Opciones WHERE id_pregunta=v_p11 AND orden=3;
+ SELECT id_opcion INTO v_odoc FROM Opciones WHERE id_pregunta=v_p12 AND orden=1;
+ SELECT id_opcion INTO v_otip FROM Opciones WHERE id_pregunta=v_p13 AND orden=1;
+ SELECT id_opcion INTO v_odat FROM Opciones WHERE id_pregunta=v_p14 AND orden=1;
+ SELECT id_opcion INTO v_odec FROM Opciones WHERE id_pregunta=v_p15 AND orden=1;
+ SELECT id_opcion INTO v_ohvig FROM Opciones WHERE id_pregunta=v_p18 AND orden=1;
+ SELECT id_opcion INTO v_ohant FROM Opciones WHERE id_pregunta=v_p19 AND orden=3;
+ SELECT id_opcion INTO v_ohact FROM Opciones WHERE id_pregunta=v_p20 AND orden=1;
+ SELECT id_opcion INTO v_ohtip FROM Opciones WHERE id_pregunta=v_p21 AND orden=1;
+ SELECT id_opcion INTO v_ohdat FROM Opciones WHERE id_pregunta=v_p22 AND orden=1;
+ SELECT id_opcion INTO v_ohdec FROM Opciones WHERE id_pregunta=v_p23 AND orden=1;
+ -- Cada formulario se responde en el orden en que lo presenta el sistema.
+ -- Se contestan todas las preguntas obligatorias; las opcionales (orden 4 y
+ -- la ultima de cada formulario) no se envian.
  j1:='['||resp_abierta(v_p1,'CLAVE-001')||','||resp_abierta(v_p2,'Trabajador de ejemplo')||
-  ','||resp_opcion(v_p3,v_o1)||']';
+  ','||resp_opcion(v_p3,v_o1)||','||resp_abierta(v_p9,'Departamento de Servicios Escolares')||
+  ','||resp_opcion(v_p10,v_oact)||','||resp_opcion(v_p11,v_oant)||
+  ','||resp_opcion(v_p12,v_odoc)||','||resp_opcion(v_p13,v_otip)||
+  ','||resp_opcion(v_p14,v_odat)||','||resp_opcion(v_p15,v_odec)||']';
  j1_otro:='['||resp_abierta(v_p1,'CLAVE-001')||','||resp_abierta(v_p2,'Trabajador de ejemplo')||
-  ','||resp_opcion(v_p3,v_o2,'Tutor legal')||']';
+  ','||resp_opcion(v_p3,v_o2,'Tutor legal')||','||resp_abierta(v_p9,'Departamento de Servicios Escolares')||
+  ','||resp_opcion(v_p10,v_oact)||','||resp_opcion(v_p11,v_oant)||
+  ','||resp_opcion(v_p12,v_odoc)||','||resp_opcion(v_p13,v_otip)||
+  ','||resp_opcion(v_p14,v_odat)||','||resp_opcion(v_p15,v_odec)||']';
  j2:='['||resp_abierta(v_p5,'CLAVE-H001')||','||resp_abierta(v_p6,'Trabajador homologado de ejemplo')||
-  ','||resp_opcion(v_p7,v_o3)||','||resp_opcion(v_p8,v_o5)||']';
+  ','||resp_opcion(v_p7,v_o3)||','||resp_opcion(v_p8,v_o5)||
+  ','||resp_abierta(v_p17,'Direccion de Educacion Media Superior')||
+  ','||resp_opcion(v_p18,v_ohvig)||','||resp_opcion(v_p19,v_ohant)||
+  ','||resp_opcion(v_p20,v_ohact)||','||resp_opcion(v_p21,v_ohtip)||
+  ','||resp_opcion(v_p22,v_ohdat)||','||resp_opcion(v_p23,v_ohdec)||']';
  j2_otro:='['||resp_abierta(v_p5,'CLAVE-H001')||','||resp_abierta(v_p6,'Trabajador homologado de ejemplo')||
-  ','||resp_opcion(v_p7,v_o4,'Tutor legal')||','||resp_opcion(v_p8,v_o5)||']';
+  ','||resp_opcion(v_p7,v_o4,'Tutor legal')||','||resp_opcion(v_p8,v_o5)||
+  ','||resp_abierta(v_p17,'Direccion de Educacion Media Superior')||
+  ','||resp_opcion(v_p18,v_ohvig)||','||resp_opcion(v_p19,v_ohant)||
+  ','||resp_opcion(v_p20,v_ohact)||','||resp_opcion(v_p21,v_ohtip)||
+  ','||resp_opcion(v_p22,v_ohdat)||','||resp_opcion(v_p23,v_ohdec)||']';
 
  -- Debe identificar 2/2026, aunque la misma ficha+CURP exista en 1/2026.
  PKG_ASPIRANTE.validar_aspirante('F2026A001','MOPA080512MDFRNN01',v_ficha,v_periodo,v_anio);

@@ -17,7 +17,13 @@ DECLARE
   v_mr NUMBER;
   v_p1 NUMBER; v_p2 NUMBER; v_p3 NUMBER;
   v_p5 NUMBER; v_p6 NUMBER; v_p7 NUMBER; v_p8 NUMBER;
+  v_p9 NUMBER; v_p10 NUMBER; v_p11 NUMBER; v_p12 NUMBER;
+  v_p13 NUMBER; v_p14 NUMBER; v_p15 NUMBER;
+  v_p17 NUMBER; v_p18 NUMBER; v_p19 NUMBER; v_p20 NUMBER;
+  v_p21 NUMBER; v_p22 NUMBER; v_p23 NUMBER;
   v_o1 NUMBER; v_o2 NUMBER; v_o3 NUMBER; v_o5 NUMBER;
+  v_oact NUMBER; v_oant NUMBER; v_odoc NUMBER; v_otip NUMBER; v_odat NUMBER; v_odec NUMBER;
+  v_ohvig NUMBER; v_ohant NUMBER; v_ohact NUMBER; v_ohtip NUMBER; v_ohdat NUMBER; v_ohdec NUMBER;
   v_sol NUMBER;
   v_sol_dup NUMBER;
   v_ded NUMBER;
@@ -35,6 +41,7 @@ DECLARE
   v_n NUMBER;
   v_json_f1 CLOB;
   v_json_f2 CLOB;
+  v_json_mixta CLOB;
 
   PROCEDURE ok(p_cond BOOLEAN, p_nombre VARCHAR2) IS
   BEGIN
@@ -68,20 +75,73 @@ BEGIN
   SELECT id_pregunta INTO v_p6 FROM Preguntas WHERE texto_pregunta = 'Nombre completo del trabajador homologado';
   SELECT id_pregunta INTO v_p7 FROM Preguntas WHERE texto_pregunta = 'Parentesco con el trabajador homologado';
   SELECT id_pregunta INTO v_p8 FROM Preguntas WHERE texto_pregunta = 'Cuenta con comprobante de homologacion';
+  SELECT id_pregunta INTO v_p9 FROM Preguntas WHERE texto_pregunta = 'Área o departamento donde labora el trabajador';
+  SELECT id_pregunta INTO v_p10 FROM Preguntas WHERE texto_pregunta = '¿El trabajador se encuentra activo?';
+  SELECT id_pregunta INTO v_p11 FROM Preguntas WHERE texto_pregunta = 'Antigüedad del trabajador en la institución';
+  SELECT id_pregunta INTO v_p12 FROM Preguntas WHERE texto_pregunta = '¿Cuenta con documento que acredite el parentesco?';
+  SELECT id_pregunta INTO v_p13 FROM Preguntas WHERE texto_pregunta = 'Documento que acredita el parentesco';
+  SELECT id_pregunta INTO v_p14 FROM Preguntas WHERE texto_pregunta = 'Los datos del trabajador coinciden con el documento de parentesco';
+  SELECT id_pregunta INTO v_p15 FROM Preguntas WHERE texto_pregunta = '¿Confirma que la información proporcionada es verdadera?';
+  SELECT id_pregunta INTO v_p17 FROM Preguntas WHERE texto_pregunta = 'Institución o dependencia que emitió la homologación';
+  SELECT id_pregunta INTO v_p18 FROM Preguntas WHERE texto_pregunta = '¿El documento de homologación se encuentra vigente?';
+  SELECT id_pregunta INTO v_p19 FROM Preguntas WHERE texto_pregunta = 'Antigüedad del trabajador homologado en la institución';
+  SELECT id_pregunta INTO v_p20 FROM Preguntas WHERE texto_pregunta = '¿El trabajador homologado se encuentra activo?';
+  SELECT id_pregunta INTO v_p21 FROM Preguntas WHERE texto_pregunta = 'Documento que acredita el parentesco con el trabajador homologado';
+  SELECT id_pregunta INTO v_p22 FROM Preguntas WHERE texto_pregunta = 'Los datos del trabajador homologado coinciden con el documento de parentesco';
+  SELECT id_pregunta INTO v_p23 FROM Preguntas WHERE texto_pregunta = '¿Confirma que la información del trabajador homologado es verdadera?';
 
   SELECT id_opcion INTO v_o1 FROM Opciones WHERE id_pregunta = v_p3 AND orden = 1;
   SELECT id_opcion INTO v_o2 FROM Opciones WHERE id_pregunta = v_p3 AND orden = 2;
   SELECT id_opcion INTO v_o3 FROM Opciones WHERE id_pregunta = v_p7 AND orden = 1;
   SELECT id_opcion INTO v_o5 FROM Opciones WHERE id_pregunta = v_p8 AND orden = 1;
+  SELECT id_opcion INTO v_oact FROM Opciones WHERE id_pregunta = v_p10 AND orden = 1;
+  SELECT id_opcion INTO v_oant FROM Opciones WHERE id_pregunta = v_p11 AND orden = 3;
+  SELECT id_opcion INTO v_odoc FROM Opciones WHERE id_pregunta = v_p12 AND orden = 1;
+  SELECT id_opcion INTO v_otip FROM Opciones WHERE id_pregunta = v_p13 AND orden = 1;
+  SELECT id_opcion INTO v_odat FROM Opciones WHERE id_pregunta = v_p14 AND orden = 1;
+  SELECT id_opcion INTO v_odec FROM Opciones WHERE id_pregunta = v_p15 AND orden = 1;
+  SELECT id_opcion INTO v_ohvig FROM Opciones WHERE id_pregunta = v_p18 AND orden = 1;
+  SELECT id_opcion INTO v_ohant FROM Opciones WHERE id_pregunta = v_p19 AND orden = 3;
+  SELECT id_opcion INTO v_ohact FROM Opciones WHERE id_pregunta = v_p20 AND orden = 1;
+  SELECT id_opcion INTO v_ohtip FROM Opciones WHERE id_pregunta = v_p21 AND orden = 1;
+  SELECT id_opcion INTO v_ohdat FROM Opciones WHERE id_pregunta = v_p22 AND orden = 1;
+  SELECT id_opcion INTO v_ohdec FROM Opciones WHERE id_pregunta = v_p23 AND orden = 1;
 
   v_json_f1 := '[{"id_pregunta":' || v_p1 || ',"texto_respuesta":"CLV-TEST"},' ||
                '{"id_pregunta":' || v_p2 || ',"texto_respuesta":"Trabajador Test"},' ||
-               '{"id_pregunta":' || v_p3 || ',"id_opcion":' || v_o1 || '}]';
+               '{"id_pregunta":' || v_p3 || ',"id_opcion":' || v_o1 || '},' ||
+               '{"id_pregunta":' || v_p9 || ',"texto_respuesta":"Servicios Escolares"},' ||
+               '{"id_pregunta":' || v_p10 || ',"id_opcion":' || v_oact || '},' ||
+               '{"id_pregunta":' || v_p11 || ',"id_opcion":' || v_oant || '},' ||
+               '{"id_pregunta":' || v_p12 || ',"id_opcion":' || v_odoc || '},' ||
+               '{"id_pregunta":' || v_p13 || ',"id_opcion":' || v_otip || '},' ||
+               '{"id_pregunta":' || v_p14 || ',"id_opcion":' || v_odat || '},' ||
+               '{"id_pregunta":' || v_p15 || ',"id_opcion":' || v_odec || '}]';
 
   v_json_f2 := '[{"id_pregunta":' || v_p5 || ',"texto_respuesta":"CLV-H-TEST"},' ||
                '{"id_pregunta":' || v_p6 || ',"texto_respuesta":"Homologado Test"},' ||
                '{"id_pregunta":' || v_p7 || ',"id_opcion":' || v_o3 || '},' ||
-               '{"id_pregunta":' || v_p8 || ',"id_opcion":' || v_o5 || '}]';
+               '{"id_pregunta":' || v_p8 || ',"id_opcion":' || v_o5 || '},' ||
+               '{"id_pregunta":' || v_p17 || ',"texto_respuesta":"Dependencia Test"},' ||
+               '{"id_pregunta":' || v_p18 || ',"id_opcion":' || v_ohvig || '},' ||
+               '{"id_pregunta":' || v_p19 || ',"id_opcion":' || v_ohant || '},' ||
+               '{"id_pregunta":' || v_p20 || ',"id_opcion":' || v_ohact || '},' ||
+               '{"id_pregunta":' || v_p21 || ',"id_opcion":' || v_ohtip || '},' ||
+               '{"id_pregunta":' || v_p22 || ',"id_opcion":' || v_ohdat || '},' ||
+               '{"id_pregunta":' || v_p23 || ',"id_opcion":' || v_ohdec || '}]';
+
+  -- Igual que v_json_f1, pero el parentesco usa la opcion que exige
+  -- especificacion sin enviar texto: el trigger debe rechazar la respuesta.
+  v_json_mixta := '[{"id_pregunta":' || v_p1 || ',"texto_respuesta":"CLV"},' ||
+               '{"id_pregunta":' || v_p2 || ',"texto_respuesta":"Nom"},' ||
+               '{"id_pregunta":' || v_p3 || ',"id_opcion":' || v_o2 || '},' ||
+               '{"id_pregunta":' || v_p9 || ',"texto_respuesta":"Servicios Escolares"},' ||
+               '{"id_pregunta":' || v_p10 || ',"id_opcion":' || v_oact || '},' ||
+               '{"id_pregunta":' || v_p11 || ',"id_opcion":' || v_oant || '},' ||
+               '{"id_pregunta":' || v_p12 || ',"id_opcion":' || v_odoc || '},' ||
+               '{"id_pregunta":' || v_p13 || ',"id_opcion":' || v_otip || '},' ||
+               '{"id_pregunta":' || v_p14 || ',"id_opcion":' || v_odat || '},' ||
+               '{"id_pregunta":' || v_p15 || ',"id_opcion":' || v_odec || '}]';
 
   -- Estudiante temporal (se revertira con el ROLLBACK final).
   INSERT INTO Estudiantes(numero_control, nombre, primer_apellido, segundo_apellido, carrera, semestre)
@@ -131,10 +191,7 @@ BEGIN
   END;
 
   BEGIN
-    PKG_ESTUDIANTE.reenviar_solicitud('T9999999', v_sol, 1, 1,
-      '[{"id_pregunta":' || v_p1 || ',"texto_respuesta":"CLV"},' ||
-      '{"id_pregunta":' || v_p2 || ',"texto_respuesta":"Nom"},' ||
-      '{"id_pregunta":' || v_p3 || ',"id_opcion":' || v_o2 || '}]');
+    PKG_ESTUDIANTE.reenviar_solicitud('T9999999', v_sol, 1, 1, v_json_mixta);
     ok(FALSE, '5b. opcion mixta sin especificacion debe rechazarse');
   EXCEPTION WHEN OTHERS THEN
     ok(SQLCODE = -20017, '5b. trigger exige especificacion en opcion mixta (-20017)');

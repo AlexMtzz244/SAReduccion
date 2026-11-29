@@ -1058,11 +1058,34 @@ VALUES (2,'Hijo de homologado','Deducción para hijos de personal homologado');
 INSERT INTO Formularios (id_formulario,nombre,descripcion,instrucciones,id_tipo_solicitud)
 VALUES (1,'Hijos de trabajadores',
         'Formulario de hijos de personal interno',
-        'Responda todas las preguntas obligatorias. Revise la convocatoria y presente en Servicios Escolares los documentos que esta indique. Requisitos:',1);
+        'Formulario para hijos de personal interno.'||CHR(10)||
+        'Revise la convocatoria vigente antes de comenzar; los campos marcados con * son obligatorios.'||CHR(10)||CHR(10)||
+        'Datos del trabajador'||CHR(10)||
+        'Capture la clave y el nombre completo del trabajador tal como aparecen en su ultimo talon de pago o constancia de servicios. Senale el parentesco con el estudiante; si no es hijo o hija, elija Otro (especifique) y describa el vinculo. Si desconoce un dato, seleccione No conozco el dato en lugar de dejarlo en blanco.'||CHR(10)||CHR(10)||
+        'Documentacion que debe presentar impresa'||CHR(10)||
+        '1. Solicitud por escrito firmada por el trabajador y dirigida a la Direccion.'||CHR(10)||
+        '2. Ultimo talon de pago del trabajador.'||CHR(10)||
+        '3. Copia de identificacion oficial del trabajador y del estudiante.'||CHR(10)||
+        '4. Acta de nacimiento o acta de matrimonio que acredite el parentesco.'||CHR(10)||
+        '5. Constancia de servicios del trabajador.'||CHR(10)||
+        '6. Certificado de bachillerato para nuevo ingreso, o kardex vigente para reinscripcion y residencia profesional.'||CHR(10)||CHR(10)||
+        'La documentacion se entrega en el area que indique la convocatoria vigente. El envio de este formulario no autoriza automaticamente el apoyo.',1);
 INSERT INTO Formularios (id_formulario,nombre,descripcion,instrucciones,id_tipo_solicitud)
 VALUES (2,'Hijos de homologados',
         'Formulario de hijos de personal homologado',
-        'Responda todas las preguntas obligatorias. Revise la convocatoria y presente en Servicios Escolares los documentos que esta indique. Requisitos:',2);
+        'Formulario para hijos de personal homologado.'||CHR(10)||
+        'Revise la convocatoria vigente antes de comenzar; los campos marcados con * son obligatorios.'||CHR(10)||CHR(10)||
+        'Datos del trabajador homologado'||CHR(10)||
+        'Capture la clave, el nombre completo y la institucion que emitio la homologacion. Senale el parentesco con el estudiante; si no es hijo o hija, elija Otro (especifique) y describa el vinculo. Si desconoce un dato, seleccione No conozco el dato en lugar de dejarlo en blanco.'||CHR(10)||CHR(10)||
+        'Documentacion que debe presentar impresa'||CHR(10)||
+        '1. Solicitud por escrito firmada por el trabajador homologado y dirigida a la Direccion.'||CHR(10)||
+        '2. Documento vigente que acredite la homologacion.'||CHR(10)||
+        '3. Ultimo talon de pago o recibo de honorarios del trabajador homologado.'||CHR(10)||
+        '4. Copia de identificacion oficial del trabajador homologado y del estudiante.'||CHR(10)||
+        '5. Acta de nacimiento o acta de matrimonio que acredite el parentesco.'||CHR(10)||
+        '6. Constancia de servicios o contrato vigente del trabajador homologado.'||CHR(10)||
+        '7. Certificado de bachillerato para nuevo ingreso, o kardex vigente para reinscripcion y residencia profesional.'||CHR(10)||CHR(10)||
+        'La documentacion se entrega en el area que indique la convocatoria vigente. El envio de este formulario no autoriza automaticamente el apoyo.',2);
 
 
 -- ================================================================
