@@ -290,16 +290,53 @@
   <div id="modal-respuestas" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-respuestas-titulo">
     <div class="modal-box modal-box--respuestas">
       <div class="modal-header">
-        <h3 id="modal-respuestas-titulo"><i class="fa fa-list-alt"></i> Respuestas del Formulario</h3>
+        <h3 id="modal-respuestas-titulo"><i class="fa fa-list-alt"></i> Respuestas al formulario</h3>
         <button type="button" class="modal-cerrar" data-modal-cerrar="modal-respuestas" aria-label="Cerrar">&times;</button>
       </div>
       <div class="modal-body modal-body--scroll">
-        <p class="respuestas-subtitulo">
-          Folio <strong id="resp-folio">—</strong> · <span id="resp-solicitante">—</span>
-        </p>
-        <div id="lista-respuestas" class="detalle-grid">
-          <p class="texto-vacio-italica">Sin respuestas registradas.</p>
+        <div class="resp-encabezado">
+          <div class="resp-datos">
+            <div class="resp-dato">
+              <span class="resp-dato-etiqueta">Folio</span>
+              <strong id="resp-folio" class="resp-dato-valor">—</strong>
+            </div>
+            <div class="resp-dato resp-dato--ancho">
+              <span class="resp-dato-etiqueta">Solicitante</span>
+              <span id="resp-solicitante" class="resp-dato-valor">—</span>
+            </div>
+            <div class="resp-dato">
+              <span class="resp-dato-etiqueta">Tipo de solicitud</span>
+              <span id="resp-tipo-solicitud" class="resp-dato-valor">—</span>
+            </div>
+            <div class="resp-dato">
+              <span class="resp-dato-etiqueta">Estatus</span>
+              <span id="resp-estatus" class="badge-estatus badge-revision">—</span>
+            </div>
+          </div>
+          <div class="resp-resumen">
+            <span id="resp-resumen-texto" class="resp-resumen-texto">0 de 0 preguntas respondidas</span>
+            <p id="resp-alerta-faltantes" class="resp-alerta-faltantes" hidden>
+              <i class="fa fa-exclamation-triangle"></i> <span></span>
+            </p>
+          </div>
         </div>
+
+        <div class="resp-filtros" role="group" aria-label="Filtrar preguntas">
+          <button type="button" class="resp-filtro activo" data-resp-filtro="todas" aria-pressed="true">
+            Todas <span id="resp-cnt-todas" class="resp-filtro-conteo">0</span>
+          </button>
+          <button type="button" class="resp-filtro" data-resp-filtro="obligatorias" aria-pressed="false">
+            Obligatorias <span id="resp-cnt-obligatorias" class="resp-filtro-conteo">0</span>
+          </button>
+          <button type="button" class="resp-filtro" data-resp-filtro="sin-respuesta" aria-pressed="false">
+            Sin respuesta <span id="resp-cnt-sin-respuesta" class="resp-filtro-conteo">0</span>
+          </button>
+        </div>
+
+        <ol id="lista-respuestas" class="resp-lista">
+          <li class="texto-vacio-italica">Sin respuestas registradas.</li>
+        </ol>
+        <p id="resp-filtro-vacio" class="resp-filtro-vacio" hidden>Ninguna pregunta coincide con el filtro.</p>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-itt btn-secundario" data-modal-cerrar="modal-respuestas">

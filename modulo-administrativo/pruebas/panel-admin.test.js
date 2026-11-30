@@ -233,8 +233,17 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   await espera(() => doc.getElementById('modal-respuestas').classList.contains('activo'));
   const respTxt = txt(doc.getElementById('lista-respuestas'));
   ok(respTxt.indexOf('Clave trabajador') < respTxt.indexOf('Parentesco')
-    && respTxt.includes('Otro — Tutor')
+    && respTxt.includes('Otro')
+    && respTxt.includes('Especificación: Tutor')
     && respTxt.includes('Sin respuesta'), 'modal respuestas ordena y muestra MIXTA y opcional vacia');
+  const numeros = [...doc.querySelectorAll('#lista-respuestas .resp-num')].map((n) => txt(n));
+  ok(numeros.join(',') === '1,2,3', 'modal respuestas numera las preguntas en orden');
+  ok(txt(doc.getElementById('resp-resumen-texto')) === '2 de 3 preguntas respondidas'
+    && doc.getElementById('resp-alerta-faltantes').hidden === true
+    && txt(doc.getElementById('resp-cnt-sin-respuesta')) === '1', 'modal respuestas resume avance y conteos');
+  doc.querySelector('#modal-respuestas [data-resp-filtro="sin-respuesta"]').click();
+  const visibles = [...doc.querySelectorAll('#lista-respuestas .resp-item')].filter((li) => !li.hidden);
+  ok(visibles.length === 1 && txt(visibles[0]).includes('Observaciones'), 'filtro "Sin respuesta" muestra solo preguntas vacias');
   doc.querySelector('#modal-respuestas [data-modal-cerrar="modal-respuestas"]').click();
 
   doc.querySelector('button[data-accion="detalle"][data-id="101"]').click();
