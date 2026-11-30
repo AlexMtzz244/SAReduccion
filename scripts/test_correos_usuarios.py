@@ -38,13 +38,13 @@ class LoadAppPasswordTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             env_file = Path(directory) / ".env"
             env_file.write_text(
-                "OTHER=value\nORACLE_APP_PASSWORD='clave local'\n",
+                "OTHER=value\nORACLE_APP_PASSWORD=clave-local! # comentario\n",
                 encoding="utf-8",
             )
             with patch.object(correos_usuarios, "ENV_FILE", env_file):
                 with patch.dict(os.environ, {}, clear=True):
                     self.assertEqual(
-                        correos_usuarios.load_app_password(), "clave local"
+                        correos_usuarios.load_app_password(), "clave-local!"
                     )
 
     def test_env_file_password_takes_precedence_over_environment(self):

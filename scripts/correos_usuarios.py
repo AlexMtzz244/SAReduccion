@@ -278,11 +278,28 @@ def load_app_password():
         key, separator, value = line.partition("=")
         if not separator or key.strip() != "ORACLE_APP_PASSWORD":
             continue
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-            value = value[1:-1]
+        value = parse_env_value(value)
         return value or None
     return None
+
+
+def parse_env_value(value):
+    value = value.strip()
+    if not value:
+        return ""
+    if value[0] in ("'", '"'):
+        closing_quote = value.find(value[0], 1)
+        if closing_quote == -1:
+            raise RuntimeError(
+                "ORACLE_APP_PASSWORD en .env tiene comillas sin cerrar."
+            )
+        remainder = value[closing_quote + 1:].strip()
+        if remainder and not remainder.startswith("#"):
+            raise RuntimeError(
+                "Formato inválido para ORACLE_APP_PASSWORD en .env."
+            )
+        return value[1:closing_quote]
+    return re.split(r"\s+#", value, maxsplit=1)[0].strip()
 
 
 def is_invalid_credentials(exc):
