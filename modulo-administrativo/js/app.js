@@ -738,39 +738,123 @@ const PanelAdmin = {
   },
 
   renderRespuestas(solicitud) {
-    const folio = document.getElementById('resp-folio');
-    const solicitante = document.getElementById('resp-solicitante');
-    if (folio) folio.textContent = solicitud.idSolicitud ?? '—';
-    if (solicitante) solicitante.textContent = solicitud.nombreSolicitante || solicitud.solicitante || '—';
+    const texto = (id, valor) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = valor;
+    };
+    texto('resp-folio', solicitud.idSolicitud ?? '—');
+    texto('resp-solicitante', solicitud.nombreSolicitante || solicitud.solicitante || '—');
+    texto('resp-tipo-solicitud', solicitud.tipoSolicitud || '—');
+    const estatus = document.getElementById('resp-estatus');
+    if (estatus) {
+      estatus.className = `badge-estatus ${ESTATUS_BADGE[solicitud.estatus] || 'badge-revision'}`;
+      estatus.textContent = solicitud.estatus || '—';
+    }
 
     const lista = document.getElementById('lista-respuestas');
     if (!lista) return;
-    if (solicitud.respuestas && solicitud.respuestas.length) {
-      const filas = [...solicitud.respuestas].sort((a, b) => {
-        const ordenA = Number.isFinite(a.orden) ? a.orden : Number.MAX_SAFE_INTEGER;
-        const ordenB = Number.isFinite(b.orden) ? b.orden : Number.MAX_SAFE_INTEGER;
-        return ordenA - ordenB;
-      });
-      lista.innerHTML = filas.map(r => {
-        let respuesta = '';
-        if (r.tipoPregunta === 'OPCION_UNICA' || r.tipoPregunta === 'MIXTA') {
-          respuesta = r.opcion || 'Sin opción registrada';
-          if (r.tipoPregunta === 'MIXTA' && r.respuesta) {
-            respuesta += ` — ${r.respuesta}`;
-          }
-        } else {
-          respuesta = r.respuesta || 'Sin respuesta';
-        }
-        const etiqueta = r.obligatoria === 'S' ? 'Obligatoria' : 'Opcional';
-        const pregunta = r.pregunta || `Pregunta #${r.idPregunta || '—'}`;
-        return `<div class="detalle-campo">
-          <div class="detalle-etiqueta">${Html.escapar(pregunta)} · ${etiqueta}</div>
-          <div class="valor">${Html.escapar(respuesta)}</div>
-        </div>`;
-      }).join('');
-    } else {
-      lista.innerHTML = '<p class="texto-vacio-italica">Sin respuestas registradas.</p>';
+    this.prepararFiltrosRespuestas();
+
+    const vacio = (v) => v === null || v === undefined || String(v).trim() === '';
+    const filas = [...(solicitud.respuestas || [])].sort((a, b) => {
+      const ordenA = Number.isFinite(a.orden) ? a.orden : Number.MAX_SAFE_INTEGER;
+      const ordenB = Number.isFinite(b.orden) ? b.orden : Number.MAX_SAFE_INTEGER;
+      return ordenA - ordenB;
+    }).map(r => {
+      const conOpcion = r.tipoPregunta === 'OPCION_UNICA' || r.tipoPregunta === 'MIXTA';
+      return {
+        ...r,
+        conOpcion,
+        esObligatoria: r.obligatoria === 'S',
+        respondida: conOpcion ? !vacio(r.opcion) : !vacio(r.respuesta),
+      };
+    });
+
+    const total = filas.length;
+    const respondidas = filas.filter(f => f.respondida).length;
+    const obligatorias = filas.filter(f => f.esObligatoria).length;
+    const faltantes = filas.filter(f => f.esObligatoria && !f.respondida).length;
+
+    texto('resp-resumen-texto', `${respondidas} de ${total} preguntas respondidas`);
+    const alerta = document.getElementById('resp-alerta-faltantes');
+    if (alerta) {
+      alerta.hidden = faltantes === 0;
+      alerta.querySelector('span').textContent = faltantes === 1
+        ? '1 pregunta obligatoria no tiene respuesta.'
+        : `${faltantes} preguntas obligatorias no tienen respuesta.`;
     }
+    texto('resp-cnt-todas', total);
+    texto('resp-cnt-obligatorias', obligatorias);
+    texto('resp-cnt-sin-respuesta', total - respondidas);
+
+    if (!total) {
+      lista.innerHTML = '<li class="texto-vacio-italica">Sin respuestas registradas.</li>';
+      this.filtrarRespuestas('todas');
+      return;
+    }
+
+    const TIPOS = { ABIERTA: 'Abierta', OPCION_UNICA: 'Opción única', MIXTA: 'Mixta' };
+    lista.innerHTML = filas.map((f, i) => {
+      const pregunta = f.pregunta || `Pregunta #${f.idPregunta || '—'}`;
+      let valor;
+      if (!f.respondida) {
+        valor = f.esObligatoria
+          ? '<span class="resp-vacia resp-vacia--falta"><i class="fa fa-exclamation-triangle"></i> Falta respuesta obligatoria</span>'
+          : '<span class="resp-vacia">Sin respuesta</span>';
+      } else if (f.conOpcion) {
+        valor = `<span class="resp-opcion"><i class="fa fa-check-circle"></i> ${Html.escapar(f.opcion)}</span>`;
+        if (f.tipoPregunta === 'MIXTA' && !vacio(f.respuesta)) {
+          valor += `<div class="resp-especificacion"><span class="resp-especificacion-etiqueta">Especificación:</span> ${Html.escapar(f.respuesta)}</div>`;
+        }
+      } else {
+        valor = `<div class="resp-texto">${Html.escapar(f.respuesta)}</div>`;
+      }
+      const clases = ['resp-item'];
+      if (!f.respondida) clases.push(f.esObligatoria ? 'resp-item--falta' : 'resp-item--vacia');
+      return `<li class="${clases.join(' ')}" data-obligatoria="${f.esObligatoria ? 'S' : 'N'}" data-respondida="${f.respondida ? 'S' : 'N'}">
+        <span class="resp-num" aria-hidden="true">${i + 1}</span>
+        <div class="resp-contenido">
+          <div class="resp-pregunta"><span class="sr-only">Pregunta ${i + 1}: </span>${Html.escapar(pregunta)}</div>
+          <div class="resp-etiquetas">
+            <span class="resp-tag ${f.esObligatoria ? 'resp-tag--obligatoria' : ''}">${f.esObligatoria ? 'Obligatoria' : 'Opcional'}</span>
+            <span class="resp-tag">${Html.escapar(TIPOS[f.tipoPregunta] || f.tipoPregunta || 'Sin tipo')}</span>
+          </div>
+          <div class="resp-valor">${valor}</div>
+        </div>
+      </li>`;
+    }).join('');
+    this.filtrarRespuestas('todas');
+  },
+
+  /* Registra una sola vez los botones de filtro del modal de respuestas. */
+  prepararFiltrosRespuestas() {
+    if (this._filtrosRespuestasListos) return;
+    const contenedor = document.querySelector('#modal-respuestas .resp-filtros');
+    if (!contenedor) return;
+    contenedor.addEventListener('click', (e) => {
+      const boton = e.target.closest('[data-resp-filtro]');
+      if (boton) this.filtrarRespuestas(boton.dataset.respFiltro);
+    });
+    this._filtrosRespuestasListos = true;
+  },
+
+  filtrarRespuestas(filtro) {
+    document.querySelectorAll('#modal-respuestas [data-resp-filtro]').forEach(b => {
+      const activo = b.dataset.respFiltro === filtro;
+      b.classList.toggle('activo', activo);
+      b.setAttribute('aria-pressed', String(activo));
+    });
+    let visibles = 0;
+    const items = document.querySelectorAll('#lista-respuestas .resp-item');
+    items.forEach(li => {
+      const mostrar = filtro === 'obligatorias' ? li.dataset.obligatoria === 'S'
+        : filtro === 'sin-respuesta' ? li.dataset.respondida === 'N'
+        : true;
+      li.hidden = !mostrar;
+      if (mostrar) visibles++;
+    });
+    const aviso = document.getElementById('resp-filtro-vacio');
+    if (aviso) aviso.hidden = !(items.length && visibles === 0);
   },
 
   renderDetalle(solicitud) {
