@@ -46,6 +46,7 @@ const Http = {
       error.payload = data;
       throw error;
     }
+    SessionTimeout.recordActivity();
     return data;
   },
 
@@ -82,6 +83,7 @@ const Http = {
       error.payload = data;
       throw error;
     }
+    SessionTimeout.recordActivity();
     return data;
   },
 
@@ -123,6 +125,7 @@ const Http = {
       body: JSON.stringify(body),
     });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
+    SessionTimeout.recordActivity();
     return resp.json();
   },
 };
@@ -138,9 +141,10 @@ const AuthSession = {
     }
   },
 
-  async requireRole(expectedRole, loginPath) {
-    if (window.ITTSecurity) {
+  async requireRole(expectedRole, loginPath, alertId) {
+    if (window.ITTSecurity && window.ITTSecurity.protegerPagina) {
       const session = await window.ITTSecurity.protegerPagina(expectedRole, { login: loginPath });
+      if (session) SessionTimeout.start(loginPath);
       return Boolean(session);
     }
     try {
@@ -153,9 +157,17 @@ const AuthSession = {
         window.location.replace(this.panelFor(session.role, loginPath));
         return false;
       }
+      SessionTimeout.start(loginPath);
       return true;
     } catch (error) {
-      window.location.replace(loginPath);
+      if (error.status === 401) {
+        window.location.replace(loginPath);
+      } else {
+        const message = error.status >= 500 || !error.status
+          ? 'No se pudo contactar el servicio de autenticación. Verifique su conexión e intente nuevamente.'
+          : 'No se pudo verificar la sesión. Intente nuevamente.';
+        Alerta.mostrar(alertId, 'error', message);
+      }
       return false;
     }
   },
@@ -185,6 +197,121 @@ const AuthSession = {
   bindLogout(loginPath, alertId) {
     document.querySelectorAll('[data-auth-logout]').forEach((button) => {
       button.addEventListener('click', () => this.logout(loginPath, alertId));
+    });
+  },
+};
+
+const SessionTimeout = {
+  warningDelay: 29 * 60 * 1000,
+  timer: null,
+  active: false,
+  loginPath: null,
+  dialog: null,
+  message: null,
+  continueButton: null,
+
+  start(loginPath) {
+    this.loginPath = loginPath;
+    this.active = true;
+    if (!this.dialog) this.createDialog();
+    this.recordActivity();
+  },
+
+  stop() {
+    this.active = false;
+    clearTimeout(this.timer);
+    if (this.dialog) this.dialog.hidden = true;
+  },
+
+  recordActivity() {
+    if (!this.active) return;
+    clearTimeout(this.timer);
+    this.dialog.hidden = true;
+    this.timer = setTimeout(() => this.warn(), this.warningDelay);
+  },
+
+  createDialog() {
+    const overlay = document.createElement('div');
+    overlay.className = 'session-timeout-overlay';
+    overlay.hidden = true;
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'session-timeout-title');
+
+    const content = document.createElement('section');
+    content.className = 'session-timeout-dialog';
+    const title = document.createElement('h2');
+    title.id = 'session-timeout-title';
+    title.textContent = 'Tu sesión está por expirar';
+    const message = document.createElement('p');
+    message.textContent = 'Por seguridad, tu sesión expirará en un minuto. Selecciona “Continuar sesión” para mantenerla activa.';
+    const status = document.createElement('p');
+    status.className = 'session-timeout-status';
+    status.setAttribute('aria-live', 'polite');
+    const button = document.createElement('button');
+    button.className = 'btn-itt';
+    button.type = 'button';
+    button.textContent = 'Continuar sesión';
+    button.addEventListener('click', () => this.continueSession());
+
+    content.append(title, message, status, button);
+    overlay.appendChild(content);
+    document.body.appendChild(overlay);
+    this.dialog = overlay;
+    this.message = status;
+    this.continueButton = button;
+  },
+
+  warn() {
+    if (!this.active) return;
+    this.dialog.hidden = false;
+    this.message.textContent = '';
+    this.continueButton.focus();
+  },
+
+  async continueSession() {
+    this.continueButton.disabled = true;
+    this.message.textContent = 'Verificando tu sesión…';
+    try {
+      const session = await Http.authSession();
+      if (!session.authenticated) {
+        this.stop();
+        window.location.replace(this.loginPath);
+        return;
+      }
+      this.recordActivity();
+    } catch (error) {
+      this.message.textContent = error.status >= 500 || !error.status
+        ? 'No se pudo contactar el servicio. Verifica tu conexión e inténtalo de nuevo.'
+        : 'No se pudo renovar la sesión. Inténtalo de nuevo.';
+    } finally {
+      this.continueButton.disabled = false;
+    }
+  },
+};
+
+// Resalta el enlace activo del menú. Se mantiene fuera de window.ITTSecurity
+// para no sobrescribir ITTSecurity.Navegacion del módulo compartido (Equipo 1).
+const NavegacionActiva = {
+  iniciar() {
+    const actualizar = () => this.actualizar();
+    actualizar();
+    window.addEventListener('hashchange', actualizar);
+  },
+
+  actualizar() {
+    document.querySelectorAll('nav[aria-label="Navegación principal"] a[href]').forEach((link) => {
+      const target = new URL(link.href, window.location.href);
+      const active = link.getAttribute('aria-disabled') !== 'true'
+        && target.origin === window.location.origin
+        && target.pathname === window.location.pathname
+        && target.hash === window.location.hash;
+      link.classList.toggle('activo', active);
+      if (active) {
+        link.setAttribute('aria-current', 'page');
+      } else {
+        link.removeAttribute('aria-current');
+      }
     });
   },
 };
@@ -541,7 +668,7 @@ const PanelEstatus = {
   async init() {
     const timeline = document.getElementById('estatus-timeline');
     if (!timeline) return;
-    if (!await AuthSession.requireRole('STUDENT', 'login.html')) return;
+    if (!await AuthSession.requireRole('STUDENT', 'login.html', 'alerta-estatus')) return;
     AuthSession.bindLogout('login.html', 'alerta-estatus');
 
     Spinner.show();
@@ -615,7 +742,7 @@ const FormularioSolicitud = {
   async init() {
     const form = document.getElementById('form-solicitud');
     if (!form) return;
-    if (!await AuthSession.requireRole('STUDENT', 'login.html')) return;
+    if (!await AuthSession.requireRole('STUDENT', 'login.html', 'alerta-formulario')) return;
     AuthSession.bindLogout('login.html', 'alerta-formulario');
 
     await this.cargarFormulario();
@@ -773,7 +900,7 @@ const PanelAspirante = {
   async init() {
     const contenedor = document.getElementById('aspirante-datos');
     if (!contenedor) return;
-    if (!await AuthSession.requireRole('APPLICANT', 'login.html')) return;
+    if (!await AuthSession.requireRole('APPLICANT', 'login.html', 'alerta-aspirante')) return;
     AuthSession.bindLogout('login.html', 'alerta-aspirante');
 
     try {
@@ -797,6 +924,7 @@ const PanelAspirante = {
 ───────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
   Modal.iniciarCierre();
+  NavegacionActiva.iniciar();
 
   // Detectar página activa por id en <body>
   const pagina = document.body.id;

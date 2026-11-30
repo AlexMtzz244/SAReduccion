@@ -259,6 +259,9 @@ public class AuthController {
     public ResponseEntity<?> logout(@RequestHeader(value = CSRF_HEADER, required = false) String csrfHeader,
             HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession(false);
+        if (session == null) {
+            return ResponseEntity.noContent().build();
+        }
         if (!SessionAttributes.validCsrf(session, csrfHeader)) {
             return csrfInvalido();
         }
