@@ -12,6 +12,7 @@
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             color: #333333;
             min-height: 100vh;
+            min-height: 100dvh;
             display: flex;
             flex-direction: column;
         }
@@ -276,13 +277,14 @@
             border: 1px solid var(--itt-blue-primary);
         }
 
-        /* Pie de página azul institucional */
+        /* Pie de página azul institucional (siempre al final del viewport) */
         .footer-blue-itt {
             background-color: var(--itt-blue-primary);
             color: #ffffff;
             text-align: center;
             padding: 20px 15px;
-            margin-top: 30px;
+            margin-top: auto;
+            flex-shrink: 0;
             font-size: 0.85rem;
         }
 
@@ -494,3 +496,7 @@
     background-color: #fff5df;
     border-color: #e9d49a;
 }
+
+/* Columna de acciones del listado: solo Ver y Editar */
+.acciones-convocatoria { white-space: nowrap; }
+.acciones-convocatoria > * + * { margin-left: 6px; }

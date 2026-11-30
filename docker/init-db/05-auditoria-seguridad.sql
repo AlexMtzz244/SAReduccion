@@ -1,5 +1,5 @@
 -- ============================================================================
--- 07-auditoria-seguridad.sql
+-- 05-auditoria-seguridad.sql
 -- Equipo 1 (Autenticacion y seguridad), integrado con el Equipo 7.
 --
 -- Auditoria de intentos de acceso y eventos de sesion:
@@ -11,7 +11,7 @@
 --
 -- Se ejecuta como SA_REDUCCION, despues de 05-crear-paquetes-permisos.sql.
 -- Es re-ejecutable: si la tabla o la secuencia ya existen, las conserva. Para
--- aplicarlo sobre una base ya inicializada usar aplicar-07-auditoria.sh.
+-- aplicarlo sobre una base ya inicializada usar aplicar-05-auditoria.sh.
 --
 -- La cuenta tecnica NO recibe permisos sobre la tabla: solo puede insertar
 -- por medio de PKG_SEGURIDAD.registrar_evento y no puede leer ni modificar

@@ -84,6 +84,8 @@ const ListadoConvocatorias = {
     });
 
     modalEditar.addEventListener('close', () => {
+      // Si el diálogo ya se reabrió, el cierre anterior no debe invalidar el nuevo estado.
+      if (modalEditar.open) return;
       ++this.versionEditar;
       this.editando = null;
     });
@@ -93,6 +95,9 @@ const ListadoConvocatorias = {
         event.preventDefault();
         this.guardarEdicion();
       });
+
+    document.getElementById('eliminarEditar')
+      .addEventListener('click', () => this.eliminarDesdeEdicion());
 
     const modalEliminar = document.getElementById('modalEliminarConvocatoria');
     const cerrarEliminar = () => {
@@ -347,20 +352,6 @@ const ListadoConvocatorias = {
 
       acciones.appendChild(editar);
 
-      if (c.tieneSolicitudes !== true) {
-        const eliminar = document.createElement('button');
-        eliminar.type = 'button';
-        eliminar.className = 'btn btn-outline-danger btn-sm';
-        eliminar.dataset.id = String(c.idConvocatoria);
-        eliminar.title = c.tieneHistorial === true
-          ? 'No se puede eliminar porque existen cambios en el historial.'
-          : 'Eliminar convocatoria sin solicitudes';
-        eliminar.innerHTML = '<i class="fa-solid fa-trash-can"></i> Eliminar';
-        eliminar.disabled = c.puedeEliminar !== true;
-        if (!eliminar.disabled) eliminar.dataset.accion = 'eliminar';
-        acciones.appendChild(eliminar);
-      }
-
       fila.appendChild(acciones);
       cuerpo.appendChild(fila);
     }
@@ -555,6 +546,22 @@ const ListadoConvocatorias = {
     }
   },
 
+  // Eliminar desde el diálogo de edición: cierra la edición y pide confirmación.
+  eliminarDesdeEdicion() {
+    if (this.guardando || !this.editando) return;
+
+    const { id, original } = this.editando;
+    if (!original || original.puedeEliminar !== true) return;
+
+    ++this.versionEditar;
+    this.editando = null;
+
+    const modalEditar = document.getElementById('modalEditarConvocatoria');
+    if (modalEditar.open) modalEditar.close();
+
+    this.prepararEliminacion(id);
+  },
+
   // Consultar la convocatoria y precargar el formulario.
   async abrirEdicion(id) {
     const modal = document.getElementById(
@@ -572,6 +579,10 @@ const ListadoConvocatorias = {
     const guardar = document.getElementById('guardarEditar');
     guardar.disabled = true;
     guardar.textContent = 'Cargando...';
+
+    const eliminar = document.getElementById('eliminarEditar');
+    eliminar.disabled = true;
+    eliminar.title = 'Cargando la convocatoria...';
 
     if (!modal.open) modal.showModal();
 
@@ -607,6 +618,11 @@ const ListadoConvocatorias = {
         id: Number(id),
         original: c
       };
+
+      eliminar.disabled = c.puedeEliminar !== true;
+      eliminar.title = c.puedeEliminar === true
+        ? 'Eliminar esta convocatoria'
+        : 'No se puede eliminar porque tiene solicitudes asociadas.';
 
       document.getElementById('editarPeriodo').textContent =
         this.periodo(c.periodo);

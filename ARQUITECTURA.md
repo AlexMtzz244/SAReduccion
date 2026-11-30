@@ -46,7 +46,7 @@ El desarrollo se organizó por funcionalidades completas (interfaz, backend y ba
 
 | Equipo | Alcance | Dónde vive en el repositorio | Estado |
 | --- | --- | --- | --- |
-| 1 | Autenticación, sesiones, CSRF, captcha, rate limiting, auditoría y logs | `AuthController`, `com.itt.sareduccion.auth`, `com.itt.sareduccion.security`, `CorreoOtpDelivery`, scripts 03, 04 y `07-auditoria-seguridad.sql` | Operativo: captcha, rate limiting, roles por interceptor, auditoría en Oracle y OTP por SMTP (`CorreoOtpDelivery`). |
+| 1 | Autenticación, sesiones, CSRF, captcha, rate limiting, auditoría y logs | `AuthController`, `com.itt.sareduccion.auth`, `com.itt.sareduccion.security`, `CorreoOtpDelivery`, scripts 03, 04 y `05-auditoria-seguridad.sql` | Operativo: captcha, rate limiting, roles por interceptor, auditoría en Oracle y OTP por SMTP (`CorreoOtpDelivery`). |
 | 2 | Panel administrativo y resolución de solicitudes | `SolicitudAdminController`, `SolicitudAdminService`, `AdministradorRepository`, `PKG_ADMINISTRADOR`, `modulo-administrativo/` | Operativo: listado, detalle consolidado en una conexión, respuestas, rechazo, autorización, cancelación y aplicación de deducciones. |
 | 3 | Paneles de estudiante y aspirante | `SolicitanteController`, `PKG_ESTUDIANTE`, `PKG_ASPIRANTE`, `modulo-solicitante/` | Operativo: perfil, convocatorias disponibles, seguimiento, retiro y enlace al formulario de reenvío. |
 | 4 | Convocatorias y montos de reducción | `ConvocatoriaGestionController`, `ConvocatoriaGestionService`, `PKG_ADMINISTRADOR`, `convocatorias-*.html` | Operativo: alta, consulta, edición de fechas y montos, e historial de convocatorias. |
@@ -133,8 +133,8 @@ Oracle XE 21c usa el PDB existente `XEPDB1` y el volumen nombrado `sareduccion_o
 | --- | --- |
 | `SA_REDUCCION` | Propietario del esquema y de los paquetes; se usa para la instalación y para el respaldo y la restauración lógicos, no como conexión habitual del backend. |
 | `SAR_BACKEND` | Cuenta técnica JDBC del backend. |
-| `ALU_21281181` | Cuenta Oracle individual de prueba de estudiante y titular del rol `ROL_SAR_ESTUDIANTE_SIM`. |
-| `SA01` | Cuenta Oracle individual de prueba de administrador y titular del rol `ROL_SAR_ADMIN_SIM`. |
+| `ALU_<numero_control>` | Cuenta Oracle individual de estudiante y titular del rol `ROL_SAR_ESTUDIANTE_SIM`; en desarrollo se crea para cada perfil del seed. |
+| `<id_administrador>` | Cuenta Oracle individual de administrador y titular del rol `ROL_SAR_ADMIN_SIM`; en desarrollo se crea para cada perfil del seed. |
 
 El propietario crea el esquema y sus objetos. Los roles de estudiante y administrador solo reciben `CREATE SESSION`: nunca obtienen `EXECUTE` sobre los paquetes, de modo que ambos perfiles operan a través de `SAR_BACKEND` después de que el backend autentica al usuario.
 
@@ -293,18 +293,18 @@ Esta protección es de experiencia de usuario, no de seguridad: la autoridad rea
 
 1. `01-configurar-esquema.sql`: crea/configura `SA_REDUCCION` como SYS en `XEPDB1`.
 2. `02-crear-estructura.sql`: crea tablas, secuencias, triggers, relaciones, índices y catálogos como `SA_REDUCCION`.
-3. `03-crear-identidades-roles.sql`: crea roles y cuentas individuales como SYS.
+3. `03-crear-identidades-roles.sql`: crea roles y las cuentas base `ALU_21281181` y `SA01` como SYS, independientemente del seed.
 4. `04-crear-cuenta-tecnica.sql`: crea/verifica `SAR_BACKEND` y concede `CREATE SESSION` como SYS.
-5. `05-crear-paquetes-permisos.sql`: crea los paquetes base y concede sus permisos como `SA_REDUCCION`.
-6. `07-auditoria-seguridad.sql`: crea `SEG_AUDITORIA_ACCESOS`, `PKG_SEGURIDAD`, `PRC_SEG_DEPURAR_AUDITORIA` y el job `JOB_SEG_DEPURAR_AUDITORIA` como `SA_REDUCCION`.
-7. `07-paquete-formulario.sql`: crea `PKG_FORMULARIO` y concede `EXECUTE` a `SAR_BACKEND` como `SA_REDUCCION`.
-8. `06-seed-desarrollo.sql`: datos ficticios de desarrollo, solo si `SAR_LOAD_DEV_SEED` está activo.
+5. `05-crear-paquetes-permisos.sql`: crea los paquetes de negocio, incluido `PKG_FORMULARIO`, y concede sus permisos como `SA_REDUCCION`.
+6. `05-auditoria-seguridad.sql`: crea `SEG_AUDITORIA_ACCESOS`, `PKG_SEGURIDAD`, `PRC_SEG_DEPURAR_AUDITORIA` y el job `JOB_SEG_DEPURAR_AUDITORIA` como `SA_REDUCCION`.
+7. `06-seed-desarrollo.sql`: carga datos ficticios de desarrollo como `SA_REDUCCION`, solo si `SAR_LOAD_DEV_SEED` está activo.
+8. `07-crear-usuarios-prueba-seed.sql`: crea cuentas Oracle para los perfiles sembrados y asigna sus roles como SYS, solo si el seed está activo.
 
-El nombre de cada archivo coincide con su número de orden. Los scripts 01, 03 y 04 se ejecutan como SYS; 02, 05 y 06 como `SA_REDUCCION`, porque los paquetes deben pertenecer a ese usuario para que `AUTHID DEFINER` quede ligado al propietario y no a SYS.
+El orden efectivo lo determina `init-db.sh`; los prefijos indican área o propósito, no sustituyen el orden real. Los scripts 01, 03, 04 y el 07 de cuentas se ejecutan como SYS; 02, los dos scripts 05 y el seed 06 como `SA_REDUCCION`, porque los paquetes deben pertenecer a ese usuario para que `AUTHID DEFINER` quede ligado al propietario y no a SYS.
 
-El orquestador es necesario porque la imagen ejecuta los `.sql` de `/container-entrypoint-initdb.d` como SYS y sin variables de sustitución: `01`, `03`, `04` y `05` requieren variables (`ORACLE_APP_USER`, `ORACLE_BACKEND_USER`, contraseñas) que, sin definir, SQL*Plus pediría por teclado y colgaría el arranque. Por eso los SQL se montan en una ruta aparte (`/opt/sareduccion/init-db`) y solo el orquestador va al directorio de auto-inicialización.
+El orquestador es necesario porque la imagen ejecuta los `.sql` de `/container-entrypoint-initdb.d` como SYS y sin variables de sustitución: `01`, `03`, `04`, `05` y el 07 de cuentas requieren variables (`ORACLE_APP_USER`, `ORACLE_BACKEND_USER`, contraseñas) que, sin definir, SQL*Plus pediría por teclado y colgaría el arranque. Por eso los SQL se montan en una ruta aparte (`/opt/sareduccion/init-db`) y solo el orquestador va al directorio de auto-inicialización.
 
-Sobre los datos de desarrollo: `06-seed-desarrollo.sql` se carga únicamente cuando `SAR_LOAD_DEV_SEED` vale `true` (valor por defecto en desarrollo). Al fijarlo en `false` la base queda con el esquema completo y los catálogos, pero sin datos de aplicación. La verificación final del orquestador comprueba que la presencia o ausencia de datos corresponda al valor de esa variable. El detalle de los scripts y de su orden está en [BASE_DE_DATOS.md](BASE_DE_DATOS.md).
+Sobre los datos de desarrollo: `06-seed-desarrollo.sql` y las cuentas adicionales de los perfiles sembrados se ejecutan únicamente cuando `SAR_LOAD_DEV_SEED` vale `true` (valor por defecto en desarrollo). Al fijarlo en `false`, la base nueva queda con el esquema completo y los catálogos, sin perfiles de seed ni sus cuentas adicionales; las cuentas base `ALU_21281181` y `SA01` y los roles sí se crean siempre. Las credenciales `ORACLE_ALUMNO_*` y `ORACLE_ADMIN_*` son necesarias en ambos modos para crear esas cuentas base. La verificación final comprueba las cuentas base siempre y los perfiles seed cuando corresponde. El detalle de los scripts y de su orden está en [BASE_DE_DATOS.md](BASE_DE_DATOS.md).
 
 El catálogo `Tipo_Solicitudes` es cerrado y lo aporta el script `02` con exactamente dos filas: `1` **Hijo de trabajador** y `2` **Hijo de homologado**, cada una con su formulario (`1` y `2`, único por tipo). Cada convocatoria configura un monto de deducción para ambos tipos en `Convocatorias_TipoSolicitudes`; ambas filas deben existir en la convocatoria antes de autorizar una deducción. El seed no vuelve a cargar los catálogos del `02`: solo aporta datos de aplicación (estudiantes, aspirantes, administradores, convocatorias, preguntas, opciones, solicitudes e historiales).
 

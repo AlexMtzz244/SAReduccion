@@ -48,8 +48,7 @@ public class ConvocatoriaGestionService {
                 convocatoria.put("estado", estado);
                 convocatoria.put("activa", "ACTIVA".equals(estado));
                 convocatoria.put("puedeEliminar",
-                        Boolean.FALSE.equals(convocatoria.get("tieneSolicitudes"))
-                                && Boolean.FALSE.equals(convocatoria.get("tieneHistorial")));
+                        Boolean.FALSE.equals(convocatoria.get("tieneSolicitudes")));
             }
 
             return convocatorias;
@@ -363,8 +362,10 @@ public class ConvocatoriaGestionService {
                 return new ReglaNegocioException(
                         "No se puede eliminar una convocatoria con solicitudes registradas.");
             case 20919:
+                // Codigo de la regla anterior (historial bloqueaba la baja). Se
+                // conserva para bases que aun no reaplican el paquete PL/SQL.
                 return new ReglaNegocioException(
-                        "No se puede eliminar una convocatoria con historial de modificaciones.");
+                        "No se pudo eliminar la convocatoria: la base de datos aun aplica la regla anterior.");
 
             case 20870:
             case 20073:

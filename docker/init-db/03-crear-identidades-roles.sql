@@ -3,7 +3,7 @@
 -- Proyecto: SAReduccion / Oracle XE 21c
 --
 -- OBJETIVO
---   Crear roles y cuentas Oracle individuales.
+--   Crear roles y las cuentas base Oracle de estudiante y administrador.
 --
 -- EJECUCION: SQL*Plus o SQLcl, conectado como SYSDBA en XEPDB1.
 --   Ejecutar DESPUES de 02-crear-estructura.sql y ANTES de
@@ -17,6 +17,8 @@
 --   * Los permisos EXECUTE a los paquetes se otorgan en 05-crear-paquetes-permisos.sql.
 --   * Las cuentas y claves se reciben como variables SQL*Plus desde init-db.sh.
 --   * La cuenta tecnica SAR_BACKEND se crea en 04-crear-cuenta-tecnica.sql.
+--   * Crea las cuentas base ALU_21281181 y SA01 en toda instalacion.
+--   * Las cuentas adicionales de perfiles seed se crean en el script 07.
 --
 -- IMPORTANTE: los usuarios Oracle no equivalen a los registros de las tablas
 -- ESTUDIANTES y ADMINISTRADORES. Este script NO inserta filas de prueba.
@@ -79,33 +81,30 @@ END;
 GRANT CREATE SESSION TO ROL_SAR_ESTUDIANTE_SIM;
 GRANT CREATE SESSION TO ROL_SAR_ADMIN_SIM;
 
--- 4. Crear las cuentas solo cuando no existan. Las claves llegan desde .env.
+-- 4. Crear las cuentas base de estudiante y administrador.
 DECLARE
   n NUMBER;
 BEGIN
   SELECT COUNT(*) INTO n FROM DBA_USERS WHERE USERNAME = '&&ORACLE_ALUMNO_USER';
   IF n = 0 THEN
     EXECUTE IMMEDIATE 'CREATE USER &&ORACLE_ALUMNO_USER IDENTIFIED BY "&&ORACLE_ALUMNO_PASSWORD"';
-    DBMS_OUTPUT.PUT_LINE('Cuenta de estudiante creada.');
+    DBMS_OUTPUT.PUT_LINE('Cuenta base de estudiante creada.');
   END IF;
 
   SELECT COUNT(*) INTO n FROM DBA_USERS WHERE USERNAME = '&&ORACLE_ADMIN_USER';
   IF n = 0 THEN
     EXECUTE IMMEDIATE 'CREATE USER &&ORACLE_ADMIN_USER IDENTIFIED BY "&&ORACLE_ADMIN_PASSWORD"';
-    DBMS_OUTPUT.PUT_LINE('Cuenta de administrador creada.');
+    DBMS_OUTPUT.PUT_LINE('Cuenta base de administrador creada.');
   END IF;
 
+  EXECUTE IMMEDIATE 'GRANT ROL_SAR_ESTUDIANTE_SIM TO &&ORACLE_ALUMNO_USER';
+  EXECUTE IMMEDIATE 'GRANT ROL_SAR_ADMIN_SIM TO &&ORACLE_ADMIN_USER';
+  EXECUTE IMMEDIATE 'ALTER USER &&ORACLE_ALUMNO_USER DEFAULT ROLE ROL_SAR_ESTUDIANTE_SIM';
+  EXECUTE IMMEDIATE 'ALTER USER &&ORACLE_ADMIN_USER DEFAULT ROLE ROL_SAR_ADMIN_SIM';
 END;
 /
 
--- 5. Asociar cada cuenta con su rol correspondiente.
--- DEFAULT ROLE activa el rol en las sesiones normales del usuario.
-GRANT ROL_SAR_ESTUDIANTE_SIM TO &&ORACLE_ALUMNO_USER;
-GRANT ROL_SAR_ADMIN_SIM TO &&ORACLE_ADMIN_USER;
-ALTER USER &&ORACLE_ALUMNO_USER DEFAULT ROLE ROL_SAR_ESTUDIANTE_SIM;
-ALTER USER &&ORACLE_ADMIN_USER DEFAULT ROLE ROL_SAR_ADMIN_SIM;
-
--- 6. Verificacion de cuentas, roles y permisos de inicio de sesion.
+-- 5. Verificacion de cuentas, roles y permisos de inicio de sesion.
 COLUMN USERNAME FORMAT A20
 COLUMN ACCOUNT_STATUS FORMAT A20
 SELECT USERNAME, ACCOUNT_STATUS FROM DBA_USERS

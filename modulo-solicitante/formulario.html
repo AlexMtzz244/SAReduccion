@@ -6,8 +6,6 @@
   <title>Formulario de Solicitud | SAReducción ITT</title>
   <link rel="icon" type="image/png" href="img/logo.png" />
   <meta name="description" content="Formulario para capturar la solicitud de reducción de monto de inscripción en el Instituto Tecnológico de Toluca." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" />
   <link rel="stylesheet" href="css/itt-base.css" />
   <link rel="stylesheet" href="css/solicitante.css" />
@@ -16,7 +14,7 @@
 </head>
 <!-- Equipo 5: formulario dinamico. El id del body es distinto al que usa app.js,
      por lo que la logica simulada anterior ya no se ejecuta; esta pagina la maneja js/formulario.js -->
-<body id="pagina-formulario-dinamico">
+<body id="pagina-formulario-dinamico" class="panel-solicitante">
 
   <!-- ═══ SPINNER ═══ -->
   <div id="spinner-overlay" class="spinner-overlay">
@@ -26,27 +24,23 @@
   <!-- ═══ HEADER ═══ -->
   <header class="itt-header">
     <div class="itt-header-top">
-      <img src="img/header.png" alt="Tecnológico Nacional de México – Instituto Tecnológico de Toluca" class="logo-header logo-header--formulario" />
+      <img src="img/header.png" alt="Tecnológico Nacional de México – Instituto Tecnológico de Toluca" class="logo-header" />
     </div>
-    <nav class="itt-navbar" aria-label="Navegación principal">
-      <ul class="itt-navbar-links">
-        <li><a href="panel-estatus.html" id="nav-panel"><i class="fa fa-tachometer"></i> Mi Solicitud</a></li>
-        <li><a href="formulario.html" class="activo"><i class="fa fa-file-text"></i> Nueva Solicitud</a></li>
-      </ul>
+    <div class="itt-navbar">
+      <span class="itt-navbar-sistema"><span id="titulo-formulario">Formulario de Solicitud</span></span>
       <div class="itt-navbar-user">
-        <i class="fa fa-user-circle"></i>
-        <span id="nombre-usuario-nav">Usuario</span>
+        <a class="btn-cerrar-sesion" href="panel-estatus.html#solicitudes"><i class="fa fa-arrow-left"></i> Volver a mi panel</a>
         <button class="btn-cerrar-sesion" data-auth-logout type="button">
           <i class="fa fa-sign-out"></i> Salir
         </button>
+        <a id="nav-panel" href="panel-estatus.html#solicitudes" hidden></a>
+        <span id="nombre-usuario-nav" hidden></span>
       </div>
-    </nav>
+    </div>
   </header>
 
   <!-- ═══ CONTENIDO PRINCIPAL ═══ -->
   <main class="itt-main">
-    <h2><i class="fa fa-file-text-o icono-titulo-seccion"></i> <span id="titulo-formulario">Formulario de Solicitud</span></h2>
-
     <!-- Alertas globales (los mensajes se insertan como texto) -->
     <div id="alerta-formulario" aria-live="polite"></div>
 

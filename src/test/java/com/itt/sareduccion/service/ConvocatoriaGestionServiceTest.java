@@ -66,7 +66,7 @@ class ConvocatoriaGestionServiceTest {
     }
 
     @Test
-    void listaSoloPermiteEliminarSinSolicitudesNiHistorialYProtegeLaOperacion() {
+    void listaPermiteEliminarSiempreQueNoHayaSolicitudesYProtegeLaOperacion() {
         LocalDate hoy = LocalDate.now();
         Map<String, Object> disponible = fila(10L, hoy, hoy.plusDays(2), hoy.plusDays(4), hoy.plusDays(6));
         disponible.put("tieneSolicitudes", false);
@@ -74,19 +74,22 @@ class ConvocatoriaGestionServiceTest {
         Map<String, Object> conSolicitudes = fila(11L, hoy, hoy.plusDays(2), hoy.plusDays(4), hoy.plusDays(6));
         conSolicitudes.put("tieneSolicitudes", true);
         conSolicitudes.put("tieneHistorial", false);
-        Map<String, Object> conHistorial = fila(12L, hoy, hoy.plusDays(2), hoy.plusDays(4), hoy.plusDays(6));
-        conHistorial.put("tieneSolicitudes", false);
-        conHistorial.put("tieneHistorial", true);
+        Map<String, Object> soloHistorial = fila(12L, hoy, hoy.plusDays(2), hoy.plusDays(4), hoy.plusDays(6));
+        soloHistorial.put("tieneSolicitudes", false);
+        soloHistorial.put("tieneHistorial", true);
         when(repository.listarConvocatorias("SA01"))
-                .thenReturn(Arrays.asList(disponible, conSolicitudes, conHistorial));
+                .thenReturn(Arrays.asList(disponible, conSolicitudes, soloHistorial));
 
         List<Map<String, Object>> convocatorias = service.listarConvocatorias("SA01");
         assertEquals(Boolean.TRUE, convocatorias.get(0).get("puedeEliminar"));
         assertEquals(Boolean.FALSE, convocatorias.get(1).get("puedeEliminar"));
-        assertEquals(Boolean.FALSE, convocatorias.get(2).get("puedeEliminar"));
+        assertEquals(Boolean.TRUE, convocatorias.get(2).get("puedeEliminar"));
 
         service.eliminarConvocatoria("SA01", 10L);
         verify(repository).eliminarConvocatoria("SA01", 10L);
+
+        service.eliminarConvocatoria("SA01", 12L);
+        verify(repository).eliminarConvocatoria("SA01", 12L);
 
         doThrow(new DataIntegrityViolationException("ORA-20918",
                 new SQLException("Tiene solicitudes", "72000", 20918)))

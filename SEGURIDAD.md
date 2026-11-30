@@ -223,7 +223,7 @@ Para probarlo sin servidor de correo, en `.env` define `SAR_OTP_ENABLED=true` y 
 
 ## 5. Auditoría en Oracle
 
-`docker/init-db/07-auditoria-seguridad.sql` crea la tabla `SEG_AUDITORIA_ACCESOS` y el paquete `PKG_SEGURIDAD`. `registrar_evento` usa `PRAGMA AUTONOMOUS_TRANSACTION`: el evento se confirma aunque la transacción de negocio haga `ROLLBACK`, y nunca confirma la transacción de quien lo llama. La cuenta `SAR_BACKEND` solo tiene `EXECUTE` sobre el paquete; no puede leer ni modificar la bitácora.
+`docker/init-db/05-auditoria-seguridad.sql` crea la tabla `SEG_AUDITORIA_ACCESOS` y el paquete `PKG_SEGURIDAD`. `registrar_evento` usa `PRAGMA AUTONOMOUS_TRANSACTION`: el evento se confirma aunque la transacción de negocio haga `ROLLBACK`, y nunca confirma la transacción de quien lo llama. La cuenta `SAR_BACKEND` solo tiene `EXECUTE` sobre el paquete; no puede leer ni modificar la bitácora.
 
 Eventos: `LOGIN_EXITOSO`, `LOGIN_FALLIDO`, `LOGOUT`, `INTENTO_BLOQUEADO`, `SESION_EXPIRADA`, `CAPTCHA_FALLIDO`, `OTP_ENVIADO`, `OTP_FALLIDO`, `ACCESO_DENEGADO`.
 
@@ -239,9 +239,9 @@ Nunca se guardan contraseñas, CURP, correos ni códigos.
 **Instalación.** En una base nueva lo ejecuta `init-db.sh`. Sobre una base ya inicializada, sin borrar datos:
 
 ```bash
-docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-07-auditoria.sh
+docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-05-auditoria.sh
 # con pruebas del paquete:
-docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-07-auditoria.sh --probar
+docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-05-auditoria.sh --probar
 ```
 
 Consulta (como `SA_REDUCCION`):

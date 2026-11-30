@@ -33,6 +33,7 @@ body {
   background-color: var(--itt-gris-fondo);
   color: var(--itt-texto);
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -505,7 +506,11 @@ a:hover { text-decoration: underline; color: var(--itt-azul-oscuro); }
   padding: 14px 20px;
   font-size: .8rem;
   margin-top: auto;
+  flex-shrink: 0;
 }
+
+/* El pie queda al final aunque alguna extensión inserte nodos después de él. */
+body > footer.itt-footer { order: 100; }
 
 .itt-footer a { color: rgba(255,255,255,.85); }
 .itt-footer a:hover { color: var(--itt-blanco); }
@@ -540,3 +545,7 @@ a:hover { text-decoration: underline; color: var(--itt-azul-oscuro); }
   .stepper { flex-direction: column; align-items: flex-start; gap: 10px; }
   .step-linea { display: none; }
 }
+
+/* Algunas extensiones del navegador reservan espacio bajo el pie mediante
+   padding/margen en body; sin ese espacio el pie vuelve al final del viewport. */
+body { padding-bottom: 0 !important; margin-bottom: 0 !important; }

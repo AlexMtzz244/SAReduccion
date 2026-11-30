@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Pruebas de PKG_SEGURIDAD (Equipo 1). Ejecutar como SA_REDUCCION:
---   docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-07-auditoria.sh --probar
+--   docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-05-auditoria.sh --probar
 -- No deja datos: borra los registros que inserta (correlation_id 'TEST-E1-%').
 -- ============================================================================
 SET VERIFY OFF

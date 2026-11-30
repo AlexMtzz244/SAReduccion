@@ -648,3 +648,72 @@
 @media (prefers-reduced-motion: reduce) {
   #pagina-login-admin .login-button-spinner { animation: none; }
 }
+
+/* ──────────────────────────────────────────
+   CAMPO DE FECHA CON CALENDARIO (dd/mm/aaaa)
+────────────────────────────────────────── */
+.campo-fecha { position: relative; }
+
+.campo-fecha > .form-control {
+  padding-right: 42px;
+}
+
+.campo-fecha-boton {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #ced4da;
+  border-radius: 0 4px 4px 0;
+  background: #f1f3f5;
+  color: var(--itt-blue-primary, #337ab7);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.campo-fecha-boton:hover {
+  background: #e2e6ea;
+  color: var(--itt-blue-dark, #286090);
+}
+
+.campo-fecha-boton:focus-visible {
+  outline: 2px solid var(--itt-blue-primary, #337ab7);
+  outline-offset: 1px;
+}
+
+/* Selector nativo transparente: se usa solo mediante showPicker(). */
+.campo-fecha-picker {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 38px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+fieldset:disabled .campo-fecha-boton {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* El pie queda al final aunque alguna extensión inserte nodos después de él. */
+body > footer.itt-footer,
+body > footer.footer-blue-itt {
+  order: 100;
+}
+
+/* Algunas extensiones del navegador reservan espacio bajo el pie mediante
+   padding/margen en body; sin ese espacio el pie vuelve al final del viewport. */
+body { padding-bottom: 0 !important; margin-bottom: 0 !important; }

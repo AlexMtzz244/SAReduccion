@@ -9,6 +9,9 @@
 .env.*
 !.env.example
 env
+.venv-usuarios/
+__pycache__/
+*.py[cod]
 *.env.local
 
 # ── Maven ───────────────────────────────────────────────────

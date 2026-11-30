@@ -7,8 +7,8 @@
 # La base de datos se inicializa sola la primera vez que se crea el volumen:
 # la imagen ejecuta docker/init-db/init-db.sh desde
 # /container-entrypoint-initdb.d, y ese orquestador aplica en orden los
-# scripts 01..05 y, si SAR_LOAD_DEV_SEED esta activo, el 06 (datos de
-# desarrollo).
+# scripts 01..05 y los paquetes 07; con SAR_LOAD_DEV_SEED activo tambien
+# aplica el 06 (datos de desarrollo) y el 07 de cuentas Oracle de prueba.
 #
 # Comandos habituales (desde la raiz del proyecto):
 #   docker compose up -d oracle-db
@@ -34,6 +34,7 @@ services:
       ORACLE_APP_PASSWORD: ${ORACLE_APP_PASSWORD:?Define ORACLE_APP_PASSWORD en .env}
       ORACLE_BACKEND_USER: ${ORACLE_BACKEND_USER:?Define ORACLE_BACKEND_USER en .env}
       ORACLE_BACKEND_PASSWORD: ${ORACLE_BACKEND_PASSWORD:?Define ORACLE_BACKEND_PASSWORD en .env}
+      # Las cuentas base se crean siempre; las cuentas adicionales dependen del seed.
       ORACLE_ALUMNO_USER: ${ORACLE_ALUMNO_USER:?Define ORACLE_ALUMNO_USER en .env}
       ORACLE_ALUMNO_PASSWORD: ${ORACLE_ALUMNO_PASSWORD:?Define ORACLE_ALUMNO_PASSWORD en .env}
       ORACLE_ADMIN_USER: ${ORACLE_ADMIN_USER:?Define ORACLE_ADMIN_USER en .env}

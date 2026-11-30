@@ -66,9 +66,13 @@ Disponibles al inicializar una base nueva con `SAR_LOAD_DEV_SEED=true` (otros es
 
 | Perfil | Acceso | Datos de inicio de sesión |
 | --- | --- | --- |
-| **Estudiante** | Solicitante → Alumno | Usuario `ALU_21281181` (o número de control `21281181` según el formato admitido por la pestaña) y contraseña `ORACLE_ALUMNO_PASSWORD` |
+| **Estudiante** | Solicitante → Alumno | Usuario `ALU_<numero_control>` (por ejemplo, `ALU_21281181`) y contraseña `ORACLE_ALUMNO_PASSWORD` |
 | **Aspirante** | Solicitante → Nuevo ingreso | Ficha `F2026A001` y CURP `MOPA080512MDFRNN01` |
-| **Administrador** | Administrativo | Usuario `SA01` y contraseña `ORACLE_ADMIN_PASSWORD` |
+| **Administrador** | Administrativo | Usuario igual al `id_administrador` (por ejemplo, `SA01` o `SA02`) y contraseña `ORACLE_ADMIN_PASSWORD` |
+
+Con `SAR_LOAD_DEV_SEED=true`, `07-crear-usuarios-prueba-seed.sql` crea cuentas Oracle para cada estudiante y administrador del seed. Las cuentas nuevas usan la contraseña de prueba del rol correspondiente; las existentes conservan la suya. Los aspirantes no requieren cuenta Oracle.
+
+Para una instalación nueva de producción, configura `SAR_LOAD_DEV_SEED=false`: no se cargan perfiles ficticios ni se crean las cuentas Oracle adicionales correspondientes a esos perfiles. Las cuentas base `ALU_21281181` y `SA01` del script 03 sí se crean siempre, por lo que `ORACLE_ALUMNO_*` y `ORACLE_ADMIN_*` siguen siendo obligatorios. Cambiar la variable no elimina seed ni cuentas de una base ya inicializada: el inicializador solo corre al crear un volumen vacío.
 
 ### Problemas durante la inicialización
 

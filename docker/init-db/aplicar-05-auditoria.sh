@@ -1,10 +1,10 @@
 #!/bin/bash
 # ============================================================================
-# Aplica 07-auditoria-seguridad.sql sobre una base YA inicializada, sin borrar
+# Aplica 05-auditoria-seguridad.sql sobre una base YA inicializada, sin borrar
 # el volumen de datos. No hace falta en instalaciones nuevas: init-db.sh ya lo
 # ejecuta. Uso, desde la raiz del proyecto:
 #
-#   docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-07-auditoria.sh
+#   docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-05-auditoria.sh
 #
 # Con "--probar" ejecuta ademas las pruebas de pruebas/07-auditoria-seguridad-test.sql.
 # ============================================================================
@@ -41,7 +41,7 @@ SQL
 }
 
 grant_create_job
-run_as_app 07-auditoria-seguridad.sql
+run_as_app 05-auditoria-seguridad.sql
 if [[ "${1:-}" == "--probar" ]]; then
   run_as_app pruebas/07-auditoria-seguridad-test.sql
 fi

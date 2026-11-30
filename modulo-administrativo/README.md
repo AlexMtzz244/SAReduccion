@@ -97,7 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
 | `GET`  | `/api/admin/convocatorias/{id}` | Detalle de convocatoria, montos vigentes y banderas de edición |
 | `POST` | `/api/admin/convocatorias` | Crear nueva convocatoria con montos iniciales |
 | `PUT`  | `/api/admin/convocatorias/{id}` | Actualizar fechas y montos de una convocatoria |
-| `DELETE` | `/api/admin/convocatorias/{id}` | Eliminar solo si no tiene solicitudes ni historial de modificaciones (`ADMIN` + CSRF) |
+| `DELETE` | `/api/admin/convocatorias/{id}` | Eliminar solo si no tiene solicitudes registradas; el historial de cambios se retira junto con la convocatoria (`ADMIN` + CSRF) |
 | `GET`  | `/api/admin/convocatorias/{id}/historial` | Historial de cambios de fechas de la convocatoria |
 | `POST` | `/api/notificaciones` | Envío manual de un aviso al solicitante (`ADMIN` + CSRF) |
 

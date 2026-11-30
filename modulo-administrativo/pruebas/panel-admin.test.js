@@ -148,7 +148,7 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
       idConvocatoria: 900003, periodo: 1, anio: 2025, estado: 'CERRADA', activa: false,
       fechaInicio: '2025-07-01', fechaFin: '2025-07-15',
       fechaLimiteAutorizacion: '2025-07-30', fechaLimiteAplicacion: '2025-08-10',
-      tieneSolicitudes: false, tieneHistorial: true, puedeEliminar: false,
+      tieneSolicitudes: false, tieneHistorial: true, puedeEliminar: true,
       puedeEditarFechas: false, puedeEditarMontos: false,
       montos: [{ idTipoSolicitud: 1, montoDeduccion: 400 }, { idTipoSolicitud: 2, montoDeduccion: 550 }],
     },
@@ -274,7 +274,10 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   console.log('\n[2] Convocatorias admin (listado, filtros y edicion en <dialog>)');
   const srvConv = (m, u, h, c) => {
     if (u === '/api/admin/convocatorias') return { status: 200, body: { convocatorias: convs } };
-    if (m === 'GET' && u === '/api/admin/convocatorias/900002') return { status: 200, body: convs[0] };
+    if (m === 'GET' && /^\/api\/admin\/convocatorias\/\d+$/.test(u)) {
+      const id = Number(u.split('/').pop());
+      return { status: 200, body: convs.find((conv) => conv.idConvocatoria === id) };
+    }
     if (m === 'DELETE' && u === '/api/admin/convocatorias/900001') {
       convs.splice(convs.findIndex((conv) => conv.idConvocatoria === 900001), 1);
       return { status: 200, body: { mensaje: 'Convocatoria eliminada correctamente.' } };
@@ -297,9 +300,31 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   ok(!menuCuenta.hidden && cuenta.getAttribute('aria-expanded') === 'true'
     && menuCuenta.querySelector('.itt-nav__menu-accion').textContent.trim() === 'Cerrar sesión',
   'cerrar sesión aparece sin marco dentro del submenú');
-  ok(!doc.querySelector('button[data-accion="eliminar"][data-id="900002"]')
-    && doc.querySelector('button[data-id="900003"][disabled]'), 'no permite eliminar convocatorias con solicitudes o historial');
-  doc.querySelector('button[data-accion="eliminar"][data-id="900001"]').click();
+  ok(!doc.querySelector('#cuerpoConvocatorias button[data-accion="eliminar"]'),
+    'la tabla ya no ofrece eliminar: solo ver y editar');
+  doc.querySelector('button[data-accion="editar"][data-id="900001"]').click();
+  await espera(() => doc.getElementById('modalEditarConvocatoria').open
+    && doc.getElementById('tituloEditarConvocatoria').textContent.includes('#900001')
+    && doc.getElementById('editarPeriodo').textContent !== '—'
+    && !doc.getElementById('eliminarEditar').disabled);
+  ok(!doc.getElementById('eliminarEditar').disabled,
+    'el diálogo de edición ofrece eliminar convocatorias sin solicitudes');
+  doc.getElementById('cerrarEditarSuperior').click();
+  await espera(() => !doc.getElementById('modalEditarConvocatoria').open);
+  doc.querySelector('button[data-accion="editar"][data-id="900003"]').click();
+  await espera(() => doc.getElementById('modalEditarConvocatoria').open
+    && doc.getElementById('tituloEditarConvocatoria').textContent.includes('#900003')
+    && doc.getElementById('editarPeriodo').textContent !== '—'
+    && !doc.getElementById('eliminarEditar').disabled);
+  ok(!doc.getElementById('eliminarEditar').disabled,
+    'el historial de cambios ya no bloquea la eliminación');
+  doc.getElementById('cerrarEditarSuperior').click();
+  await espera(() => !doc.getElementById('modalEditarConvocatoria').open);
+  doc.querySelector('button[data-accion="editar"][data-id="900001"]').click();
+  await espera(() => doc.getElementById('modalEditarConvocatoria').open
+    && doc.getElementById('tituloEditarConvocatoria').textContent.includes('#900001')
+    && !doc.getElementById('eliminarEditar').disabled);
+  doc.getElementById('eliminarEditar').click();
   ok(doc.getElementById('modalEliminarConvocatoria').open, 'solicita confirmación antes de eliminar');
   doc.getElementById('confirmarEliminar').click();
   await espera(() => reqs.some((r) => r.metodo === 'DELETE' && r.url === '/api/admin/convocatorias/900001'));
@@ -313,6 +338,11 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   doc.querySelector('button[data-accion="editar"][data-id="900002"]').click();
   await espera(() => doc.getElementById('modalEditarConvocatoria').open && !doc.getElementById('guardarEditar').disabled);
   ok(doc.getElementById('editarInicio').value === '01/11/2026', 'edición presenta fechas en formato DD/MM/AAAA');
+  ok(doc.querySelectorAll('#modalEditarConvocatoria .campo-fecha').length === 4
+    && !!doc.querySelector('#modalEditarConvocatoria .campo-fecha-picker'),
+  'los campos de fecha de la edición ofrecen calendario');
+  ok(doc.getElementById('eliminarEditar').disabled,
+    'no permite eliminar convocatorias con solicitudes');
   doc.getElementById('editarTrabajador').value = '550';
   doc.getElementById('formEditarConvocatoria').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   await espera(() => reqs.some((r) => r.metodo === 'PUT' && r.url === '/api/admin/convocatorias/900002'));
@@ -328,6 +358,11 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   });
   ({ doc, w, reqs } = t);
   await espera(() => !doc.getElementById('btnGuardarConvocatoria').disabled);
+  const calendarioInicio = doc.querySelector('#fechaInicio').parentNode.querySelector('.campo-fecha-picker');
+  calendarioInicio.value = '2027-08-10';
+  calendarioInicio.dispatchEvent(new w.Event('change', { bubbles: true }));
+  ok(doc.getElementById('fechaInicio').value === '10/08/2027',
+    'el calendario escribe la fecha elegida en formato DD/MM/AAAA');
   doc.getElementById('periodo').value = '1';
   doc.getElementById('anio').value = '2027';
   doc.getElementById('fechaInicio').value = '10/08/2027';

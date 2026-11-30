@@ -170,7 +170,14 @@ CREATE TABLE Administradores (
     id_administrador VARCHAR2(10) CONSTRAINT pk_administradores PRIMARY KEY,
     nombre           VARCHAR2(50) NOT NULL,
     primer_apellido  VARCHAR2(50) NOT NULL,
-    segundo_apellido VARCHAR2(50)
+    segundo_apellido VARCHAR2(50),
+    correo           VARCHAR2(254),
+    CONSTRAINT ck_administradores_correo CHECK (
+        correo IS NULL OR REGEXP_LIKE(
+            correo,
+            '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
+            'i')
+    )
 );
 
 -- ================================================================
@@ -939,33 +946,10 @@ BEGIN
     RAISE_APPLICATION_ERROR(-20071,'Historial de deducciones inmutable');
 END;
 /
-CREATE OR REPLACE TRIGGER trg_hist_convocatorias_inmutable
-BEFORE UPDATE OR DELETE ON Historial_Convocatorias
-BEGIN
-    RAISE_APPLICATION_ERROR(-20072,'Historial de convocatorias inmutable');
-END;
-/
 
--- Protege la modificación directa de montos oficiales después del plazo.
-CREATE OR REPLACE TRIGGER trg_cts_plazo
-BEFORE INSERT OR UPDATE OR DELETE ON Convocatorias_TipoSolicitudes
-FOR EACH ROW
-DECLARE
-    v_limite DATE;
-    v_convocatoria NUMBER;
-BEGIN
-    IF DELETING THEN
-        v_convocatoria := :OLD.id_convocatoria;
-    ELSE
-        v_convocatoria := :NEW.id_convocatoria;
-    END IF;
-    SELECT fecha_limite_autorizacion INTO v_limite FROM Convocatorias
-    WHERE id_convocatoria=v_convocatoria;
-    IF TRUNC(SYSDATE)>TRUNC(v_limite) THEN
-        RAISE_APPLICATION_ERROR(-20073,'Plazo de configuracion de deducciones cerrado');
-    END IF;
-END;
-/
+-- Los triggers trg_hist_convocatorias_inmutable y trg_cts_plazo se crean en
+-- 05-crear-paquetes-permisos.sql: consultan PKG_ADMINISTRADOR para permitir la
+-- baja administrativa de una convocatoria sin solicitudes.
 
 -- Serializa los cambios de convocatorias tomando bloqueo sobre PERIODOS
 -- (fila fija) y rechaza cualquier intervalo que se superponga con otro.

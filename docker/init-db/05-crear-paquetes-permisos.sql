@@ -9,6 +9,7 @@
 --   [{"id_pregunta":1,"id_opcion":null,"texto_respuesta":"texto"},...]
 -- El arreglo debe contener una respuesta por cada pregunta obligatoria.
 -- La validacion de propiedad en Oracle no reemplaza la autenticacion del backend.
+-- Incluye PKG_FORMULARIO para el formulario dinamico y el envio inicial.
 -- ============================================================================
 SET SERVEROUTPUT ON SIZE UNLIMITED
 SET VERIFY OFF
@@ -466,6 +467,10 @@ CREATE OR REPLACE PACKAGE PKG_ADMINISTRADOR AUTHID DEFINER AS
     p_convocatoria NUMBER
   );
 
+  -- Usada por los triggers de inmutabilidad/plazo para permitir la baja
+  -- administrativa de una convocatoria sin solicitudes.
+  FUNCTION convocatoria_en_baja(p_convocatoria NUMBER) RETURN BOOLEAN;
+
   PROCEDURE actualizar_convocatoria(
     p_id_administrador VARCHAR2,
     p_convocatoria NUMBER,
@@ -483,6 +488,16 @@ END PKG_ADMINISTRADOR;
 /
 
 CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
+ -- Convocatoria cuya baja esta en curso en esta sesion. Es privada: solo la
+ -- fija eliminar_convocatoria y los triggers la consultan via la funcion.
+ g_baja_convocatoria NUMBER := NULL;
+
+ FUNCTION convocatoria_en_baja(p_convocatoria NUMBER) RETURN BOOLEAN IS
+ BEGIN
+  RETURN g_baja_convocatoria IS NOT NULL
+    AND g_baja_convocatoria = p_convocatoria;
+ END;
+
  PROCEDURE consultar_correo_solicitud(p_id_administrador VARCHAR2,p_solicitud NUMBER,p_correo OUT VARCHAR2) IS
  BEGIN
   PKG_SOLICITUDES_CORE.validar_administrador(p_id_administrador);
@@ -883,18 +898,21 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
       RAISE_APPLICATION_ERROR(-20918,'La convocatoria tiene solicitudes registradas');
     END IF;
 
-    SELECT COUNT(*) INTO v_total FROM Historial_Convocatorias
+    -- La unica regla que bloquea la eliminacion son las solicitudes. Si la
+    -- convocatoria nunca se uso, sus registros de historial y sus montos se
+    -- retiran junto con ella. Los triggers de inmutabilidad y plazo aceptan
+    -- estas bajas mientras la convocatoria este marcada como "en baja".
+    g_baja_convocatoria := p_convocatoria;
+    DELETE FROM Historial_Convocatorias
      WHERE id_convocatoria=p_convocatoria;
-    IF v_total>0 THEN
-      RAISE_APPLICATION_ERROR(-20919,'La convocatoria tiene historial de modificaciones');
-    END IF;
-
     DELETE FROM Convocatorias_TipoSolicitudes
      WHERE id_convocatoria=p_convocatoria;
     DELETE FROM Convocatorias
      WHERE id_convocatoria=p_convocatoria;
+    g_baja_convocatoria := NULL;
   EXCEPTION
     WHEN OTHERS THEN
+      g_baja_convocatoria := NULL;
       ROLLBACK TO sp_eliminar_conv_e4;
       RAISE;
   END;
@@ -954,6 +972,47 @@ END PKG_ADMINISTRADOR;
 /
 
 -- ============================================================================
+-- TRIGGERS QUE CONSULTAN PKG_ADMINISTRADOR
+-- Se crean aqui (no en 02) porque la funcion existe con el paquete.
+-- ============================================================================
+-- El historial sigue siendo inmutable, salvo cuando la baja de la propia
+-- convocatoria esta en curso (sin solicitudes registradas).
+CREATE OR REPLACE TRIGGER trg_hist_convocatorias_inmutable
+BEFORE UPDATE OR DELETE ON Historial_Convocatorias
+FOR EACH ROW
+BEGIN
+  IF UPDATING OR NOT PKG_ADMINISTRADOR.convocatoria_en_baja(:OLD.id_convocatoria) THEN
+    RAISE_APPLICATION_ERROR(-20072,'Historial de convocatorias inmutable');
+  END IF;
+END;
+/
+
+-- Protege la modificacion directa de montos oficiales despues del plazo;
+-- permite retirarlos cuando se elimina la convocatoria completa.
+CREATE OR REPLACE TRIGGER trg_cts_plazo
+BEFORE INSERT OR UPDATE OR DELETE ON Convocatorias_TipoSolicitudes
+FOR EACH ROW
+DECLARE
+  v_limite DATE;
+  v_convocatoria NUMBER;
+BEGIN
+  IF DELETING THEN
+    v_convocatoria := :OLD.id_convocatoria;
+    IF PKG_ADMINISTRADOR.convocatoria_en_baja(v_convocatoria) THEN
+      RETURN;
+    END IF;
+  ELSE
+    v_convocatoria := :NEW.id_convocatoria;
+  END IF;
+  SELECT fecha_limite_autorizacion INTO v_limite FROM Convocatorias
+   WHERE id_convocatoria=v_convocatoria;
+  IF TRUNC(SYSDATE)>TRUNC(v_limite) THEN
+    RAISE_APPLICATION_ERROR(-20073,'Plazo de configuracion de deducciones cerrado');
+  END IF;
+END;
+/
+
+-- ============================================================================
 -- COMPROBACION Y PERMISOS (solo los tres paquetes publicos)
 -- ============================================================================
 PROMPT ===== COMPROBAR COMPILACION =====
@@ -979,5 +1038,153 @@ COLUMN PRIVILEGE FORMAT A12
 SELECT GRANTEE,TABLE_NAME,PRIVILEGE FROM USER_TAB_PRIVS_MADE
  WHERE TABLE_NAME IN ('PKG_ESTUDIANTE','PKG_ADMINISTRADOR','PKG_ASPIRANTE','PKG_SOLICITUDES_CORE')
  ORDER BY GRANTEE,TABLE_NAME;
-PROMPT ===== PAQUETES Y PERMISOS CONFIGURADOS =====
+PROMPT ===== PAQUETES BASE Y PERMISOS CONFIGURADOS =====
+
+-- ============================================================================
+-- PAQUETE PUBLICO DEL FORMULARIO DINAMICO
+-- ============================================================================
+CREATE OR REPLACE PACKAGE PKG_FORMULARIO AUTHID DEFINER AS
+-- Exactamente uno de los dos origenes debe venir informado:
+--   estudiante: p_control            (p_ficha, p_periodo y p_anio nulos)
+--   aspirante : p_ficha,p_periodo,p_anio (p_control nulo)
+PROCEDURE convocatorias_abiertas(p_control IN VARCHAR2,p_ficha IN VARCHAR2,
+  p_periodo IN NUMBER,p_anio IN NUMBER,p_resultado OUT SYS_REFCURSOR);
+PROCEDURE obtener_formulario(p_convocatoria IN NUMBER,p_tipo IN NUMBER,
+  p_formulario OUT SYS_REFCURSOR,p_preguntas OUT SYS_REFCURSOR,p_opciones OUT SYS_REFCURSOR);
+PROCEDURE mis_respuestas(p_control IN VARCHAR2,p_ficha IN VARCHAR2,
+  p_periodo IN NUMBER,p_anio IN NUMBER,p_solicitud IN NUMBER,
+  p_datos OUT SYS_REFCURSOR,p_respuestas OUT SYS_REFCURSOR);
+-- El cliente (backend) controla COMMIT/ROLLBACK.
+PROCEDURE crear_solicitud(p_control IN VARCHAR2,p_ficha IN VARCHAR2,
+  p_periodo IN NUMBER,p_anio IN NUMBER,p_convocatoria IN NUMBER,p_tipo IN NUMBER,
+  p_formulario IN NUMBER,p_respuestas IN CLOB,p_id OUT NUMBER);
+END PKG_FORMULARIO;
+/
+CREATE OR REPLACE PACKAGE BODY PKG_FORMULARIO AS
+PROCEDURE validar_origen(p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER) IS
+BEGIN
+ IF (p_control IS NULL AND p_ficha IS NULL) OR (p_control IS NOT NULL AND p_ficha IS NOT NULL) THEN
+  RAISE_APPLICATION_ERROR(-20942,'Origen de solicitante invalido');
+ END IF;
+ IF p_control IS NOT NULL THEN
+  PKG_SOLICITUDES_CORE.validar_estudiante(p_control);
+ ELSE
+  PKG_SOLICITUDES_CORE.validar_aspirante_identidad(p_ficha,p_periodo,p_anio);
+ END IF;
+END;
+
+PROCEDURE convocatorias_abiertas(p_control IN VARCHAR2,p_ficha IN VARCHAR2,
+  p_periodo IN NUMBER,p_anio IN NUMBER,p_resultado OUT SYS_REFCURSOR) IS
+BEGIN
+ validar_origen(p_control,p_ficha,p_periodo,p_anio);
+ OPEN p_resultado FOR
+  SELECT c.id_convocatoria,c.id_periodo,c.anio,
+         c.fecha_inicio_solicitudes,c.fecha_fin_solicitudes,
+         ct.id_tipo_solicitud,t.nombre AS nombre_tipo,f.id_formulario,
+         s.id_solicitud,s.id_estatus_solicitud
+    FROM Convocatorias c
+    JOIN Convocatorias_TipoSolicitudes ct ON ct.id_convocatoria=c.id_convocatoria
+    JOIN Tipo_Solicitudes t ON t.id_tipo_solicitud=ct.id_tipo_solicitud
+    JOIN Formularios f ON f.id_tipo_solicitud=ct.id_tipo_solicitud
+    LEFT JOIN Solicitudes s ON s.id_convocatoria=c.id_convocatoria
+         AND ((p_control IS NOT NULL AND s.num_control=p_control AND s.ficha IS NULL)
+           OR (p_ficha IS NOT NULL AND s.num_control IS NULL AND s.ficha=p_ficha
+               AND s.periodo=p_periodo AND s.anio=p_anio))
+   WHERE TRUNC(SYSDATE) BETWEEN TRUNC(c.fecha_inicio_solicitudes) AND TRUNC(c.fecha_fin_solicitudes)
+     AND (p_control IS NOT NULL OR (c.id_periodo=p_periodo AND c.anio=p_anio))
+   ORDER BY c.id_convocatoria,ct.id_tipo_solicitud;
+END;
+
+PROCEDURE obtener_formulario(p_convocatoria IN NUMBER,p_tipo IN NUMBER,
+  p_formulario OUT SYS_REFCURSOR,p_preguntas OUT SYS_REFCURSOR,p_opciones OUT SYS_REFCURSOR) IS
+ v_form NUMBER;
+BEGIN
+ BEGIN
+  SELECT id_formulario INTO v_form FROM Formularios WHERE id_tipo_solicitud=p_tipo;
+ EXCEPTION WHEN NO_DATA_FOUND THEN
+  RAISE_APPLICATION_ERROR(-20940,'Formulario no disponible para el tipo de solicitud');
+ END;
+ PKG_SOLICITUDES_CORE.validar_convocatoria_formulario(p_convocatoria,p_tipo,v_form);
+ OPEN p_formulario FOR
+  SELECT f.id_formulario,f.nombre,f.descripcion,f.instrucciones,f.id_tipo_solicitud
+    FROM Formularios f WHERE f.id_formulario=v_form;
+ OPEN p_preguntas FOR
+  SELECT p.id_pregunta,p.texto_pregunta,p.obligatoria,
+         p.tipo_pregunta AS id_tipo_pregunta,tp.nombre AS tipo_nombre,fp.orden
+    FROM Formulario_Preguntas fp
+    JOIN Preguntas p ON p.id_pregunta=fp.id_pregunta
+    JOIN Tipo_Preguntas tp ON tp.id_tipo_pregunta=p.tipo_pregunta
+   WHERE fp.id_formulario=v_form
+   ORDER BY fp.orden;
+ OPEN p_opciones FOR
+  SELECT o.id_opcion,o.id_pregunta,o.texto_opcion,o.orden,o.requiere_especificacion
+    FROM Opciones o
+    JOIN Formulario_Preguntas fp ON fp.id_pregunta=o.id_pregunta
+   WHERE fp.id_formulario=v_form
+   ORDER BY o.id_pregunta,o.orden;
+END;
+
+PROCEDURE mis_respuestas(p_control IN VARCHAR2,p_ficha IN VARCHAR2,
+  p_periodo IN NUMBER,p_anio IN NUMBER,p_solicitud IN NUMBER,
+  p_datos OUT SYS_REFCURSOR,p_respuestas OUT SYS_REFCURSOR) IS
+ v_id NUMBER;
+BEGIN
+ validar_origen(p_control,p_ficha,p_periodo,p_anio);
+ BEGIN
+  SELECT s.id_solicitud INTO v_id FROM Solicitudes s
+   WHERE s.id_solicitud=p_solicitud
+     AND ((p_control IS NOT NULL AND s.num_control=p_control AND s.ficha IS NULL)
+       OR (p_ficha IS NOT NULL AND s.num_control IS NULL AND s.ficha=p_ficha
+           AND s.periodo=p_periodo AND s.anio=p_anio));
+ EXCEPTION WHEN NO_DATA_FOUND THEN
+  RAISE_APPLICATION_ERROR(-20941,'Solicitud no encontrada');
+ END;
+ OPEN p_datos FOR
+  SELECT s.id_solicitud,s.id_convocatoria,s.id_tipo_solicitud,s.id_formulario,
+         s.id_estatus_solicitud,s.fecha_solicitud,s.fecha_actualizacion,
+         (SELECT h.comentario FROM Historial_Solicitudes h
+           WHERE h.id_solicitud=s.id_solicitud AND h.comentario IS NOT NULL
+           ORDER BY h.fecha_registro DESC,h.id_historial DESC
+           FETCH FIRST 1 ROW ONLY) AS ultimo_comentario
+    FROM Solicitudes s WHERE s.id_solicitud=v_id;
+ OPEN p_respuestas FOR
+  SELECT r.id_pregunta,r.id_opcion,r.texto_respuesta
+    FROM Respuestas r WHERE r.id_solicitud=v_id
+   ORDER BY r.id_pregunta;
+END;
+
+PROCEDURE crear_solicitud(p_control IN VARCHAR2,p_ficha IN VARCHAR2,
+  p_periodo IN NUMBER,p_anio IN NUMBER,p_convocatoria IN NUMBER,p_tipo IN NUMBER,
+  p_formulario IN NUMBER,p_respuestas IN CLOB,p_id OUT NUMBER) IS
+ n NUMBER;
+BEGIN
+ SAVEPOINT sp_formulario_crear;
+ PKG_SOLICITUDES_CORE.crear(p_control,p_ficha,p_periodo,p_anio,
+   p_convocatoria,p_tipo,p_formulario,p_respuestas,p_id);
+ SELECT COUNT(*) INTO n FROM Historial_Solicitudes WHERE id_solicitud=p_id;
+ IF n=0 THEN
+  PKG_SOLICITUDES_CORE.registrar_solicitud(p_id);
+ END IF;
+EXCEPTION WHEN OTHERS THEN
+ ROLLBACK TO sp_formulario_crear;
+ RAISE;
+END;
+END PKG_FORMULARIO;
+/
+
+PROMPT ===== COMPROBAR COMPILACION DE PKG_FORMULARIO =====
+DECLARE n NUMBER;
+BEGIN
+SELECT COUNT(*) INTO n FROM USER_OBJECTS
+ WHERE OBJECT_NAME='PKG_FORMULARIO' AND STATUS<>'VALID';
+IF n>0 THEN RAISE_APPLICATION_ERROR(-20943,'PKG_FORMULARIO INVALID: consultar USER_ERRORS'); END IF;
+SELECT COUNT(*) INTO n FROM USER_ERRORS WHERE NAME='PKG_FORMULARIO';
+IF n>0 THEN RAISE_APPLICATION_ERROR(-20943,'Errores de compilacion: consultar USER_ERRORS'); END IF;
+DBMS_OUTPUT.PUT_LINE('OK: PKG_FORMULARIO compilado');
+END;
+/
+GRANT EXECUTE ON PKG_FORMULARIO TO &&ORACLE_BACKEND_USER;
+SELECT GRANTEE,TABLE_NAME,PRIVILEGE FROM USER_TAB_PRIVS_MADE
+WHERE TABLE_NAME='PKG_FORMULARIO' ORDER BY GRANTEE;
+PROMPT ===== CINCO PAQUETES Y PERMISOS CONFIGURADOS =====
 EXIT SUCCESS

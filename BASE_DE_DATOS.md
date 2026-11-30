@@ -4,13 +4,19 @@
 
 La base de datos administra las solicitudes de reducción del monto de inscripción y reinscripción de estudiantes y aspirantes. El modelo utiliza **Oracle XE 21c**, en el esquema `SA_REDUCCION`, y se construye principalmente con [`docker/init-db/02-crear-estructura.sql`](docker/init-db/02-crear-estructura.sql) y [`docker/init-db/05-crear-paquetes-permisos.sql`](docker/init-db/05-crear-paquetes-permisos.sql).
 
-La versión revisada contiene **23 tablas** (22 del modelo de negocio en [`docker/init-db/02-crear-estructura.sql`](docker/init-db/02-crear-estructura.sql) y `SEG_AUDITORIA_ACCESOS` en [`docker/init-db/07-auditoria-seguridad.sql`](docker/init-db/07-auditoria-seguridad.sql)), con claves primarias, foráneas, restricciones, índices, secuencias y triggers. La identidad de estudiantes, aspirantes y administradores se mantiene en sus tablas correspondientes; no existe una tabla de usuarios intermedia. La lógica de negocio y seguridad se concentra en **seis paquetes PL/SQL**: uno interno (`PKG_SOLICITUDES_CORE`) y cinco públicos (`PKG_ESTUDIANTE`, `PKG_ASPIRANTE`, `PKG_ADMINISTRADOR`, `PKG_SEGURIDAD` y `PKG_FORMULARIO`).
+La versión revisada contiene **23 tablas** (22 del modelo de negocio en [`docker/init-db/02-crear-estructura.sql`](docker/init-db/02-crear-estructura.sql) y `SEG_AUDITORIA_ACCESOS` en [`docker/init-db/05-auditoria-seguridad.sql`](docker/init-db/05-auditoria-seguridad.sql)), con claves primarias, foráneas, restricciones, índices, secuencias y triggers. La identidad de estudiantes, aspirantes y administradores se mantiene en sus tablas correspondientes; no existe una tabla de usuarios intermedia. La lógica de negocio y seguridad se concentra en **seis paquetes PL/SQL**: uno interno (`PKG_SOLICITUDES_CORE`) y cinco públicos (`PKG_ESTUDIANTE`, `PKG_ASPIRANTE`, `PKG_ADMINISTRADOR`, `PKG_SEGURIDAD` y `PKG_FORMULARIO`).
 
 ## 2. Instalación y ejecución
 
 [`docker/init-db/init-db.sh`](docker/init-db/init-db.sh) coordina la inicialización de Oracle. Los scripts se aplican en orden, con el usuario correspondiente y dentro de `XEPDB1`. La inicialización se realiza cuando se crea el volumen de Oracle por primera vez; modificar un SQL del repositorio **no modifica automáticamente una base ya instalada**.
 
 **Advertencia:** `docker compose down -v` elimina el volumen y los datos de Oracle. No debe utilizarse para actualizar el esquema de trabajo ni para aplicar cambios incrementales. Los cambios posteriores requieren una actualización controlada o una instalación nueva de pruebas.
+
+Para actualizar una base ya inicializada sin borrar datos, aplique solo el script modificado desde el contenedor; por ejemplo, tras cambiar paquetes o sus triggers:
+
+```bash
+docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-05-paquetes.sh
+```
 
 ### 2.1 Scripts de inicialización
 
@@ -20,19 +26,49 @@ La versión revisada contiene **23 tablas** (22 del modelo de negocio en [`docke
 | `02-crear-estructura.sql` | Crea las 22 tablas de negocio, restricciones, índices, 16 secuencias, triggers y catálogos base, incluidos los dos tipos de solicitud y formularios. | `SA_REDUCCION` |
 | `03-crear-identidades-roles.sql` | Crea identidades Oracle y roles de prueba. | SYS |
 | `04-crear-cuenta-tecnica.sql` | Crea la cuenta `SAR_BACKEND`. | SYS |
-| `05-crear-paquetes-permisos.sql` | Crea los paquetes base (`PKG_SOLICITUDES_CORE`, `PKG_ESTUDIANTE`, `PKG_ASPIRANTE`, `PKG_ADMINISTRADOR`) y concede ejecución a `SAR_BACKEND`. | `SA_REDUCCION` |
-| `07-auditoria-seguridad.sql` | Crea `SEG_AUDITORIA_ACCESOS`, `seq_seg_auditoria_accesos`, `PKG_SEGURIDAD`, `PRC_SEG_DEPURAR_AUDITORIA` y el job diario `JOB_SEG_DEPURAR_AUDITORIA`. | `SA_REDUCCION` |
-| `07-paquete-formulario.sql` | Crea `PKG_FORMULARIO` y concede `EXECUTE` a `SAR_BACKEND`. | `SA_REDUCCION` |
-| `06-seed-desarrollo.sql` | Carga datos ficticios y escenarios de solicitudes, respuestas, historiales y deducciones (se ejecuta al final si `SAR_LOAD_DEV_SEED=true`). | `SA_REDUCCION` |
+| `05-crear-paquetes-permisos.sql` | Crea los paquetes `PKG_SOLICITUDES_CORE`, `PKG_ESTUDIANTE`, `PKG_ASPIRANTE`, `PKG_ADMINISTRADOR` y `PKG_FORMULARIO`, sus triggers dependientes y concede ejecución a `SAR_BACKEND`. | `SA_REDUCCION` |
+| `05-auditoria-seguridad.sql` | Crea `SEG_AUDITORIA_ACCESOS`, `seq_seg_auditoria_accesos`, `PKG_SEGURIDAD`, `PRC_SEG_DEPURAR_AUDITORIA` y el job diario `JOB_SEG_DEPURAR_AUDITORIA`. | `SA_REDUCCION` |
+| `06-seed-desarrollo.sql` | Carga datos ficticios y escenarios de solicitudes, respuestas, historiales y deducciones (después de los paquetes, si `SAR_LOAD_DEV_SEED=true`). | `SA_REDUCCION` |
+| `07-crear-usuarios-prueba-seed.sql` | Crea cuentas Oracle para los perfiles de estudiantes y administradores del seed, asigna roles de acceso y conserva contraseñas de cuentas existentes. | SYS; solo con el seed |
+| `aplicar-07-usuarios-prueba-seed.sh` | Aplica el alta de cuentas a una base existente que ya contiene el seed, sin volver a cargar datos. | SYS, dentro del contenedor |
 | `init-db.sh` | Orquesta la instalación en orden y comprueba su resultado. | Automático |
 
 El seed es **de una sola ejecución por esquema nuevo**. Los catálogos esenciales, los tipos de solicitud y los formularios ya existen desde el script `02`; no deben duplicarse en el `06`. En los datos ficticios, las convocatorias usan identificadores explícitos `900001` y `900002`, mientras que el resto de entidades toma sus identificadores de las secuencias creadas en `02`.
 
+Cuando `SAR_LOAD_DEV_SEED=true`, `03-crear-identidades-roles.sql` crea las cuentas de prueba base y el orquestador ejecuta `07-crear-usuarios-prueba-seed.sql` inmediatamente después del seed. Las cuentas `ALU_<numero_control>` usan `ORACLE_ALUMNO_PASSWORD`; las cuentas con nombre igual al `id_administrador` usan `ORACLE_ADMIN_PASSWORD`. Las cuentas que ya existían mantienen su contraseña. Aspirantes continúan autenticándose con ficha y CURP, sin usuario Oracle.
+
+Con `SAR_LOAD_DEV_SEED=false`, se crean los roles y las cuentas base `ALU_21281181` y `SA01` desde `03-crear-identidades-roles.sql`, pero no se insertan perfiles ficticios ni se crean las cuentas adicionales asociadas a los perfiles del seed desde el script 07. Las variables `ORACLE_ALUMNO_*` y `ORACLE_ADMIN_*` son necesarias siempre para las cuentas base. La variable solo afecta una inicialización nueva: no elimina datos ni cuentas de un volumen existente.
+
+Como `init-db.sh` se ejecuta automáticamente solo al inicializar un volumen vacío, en un contenedor existente con seed se puede aplicar únicamente el alta de cuentas así:
+
+```bash
+docker exec sareduccion-oracle bash /opt/sareduccion/init-db/aplicar-07-usuarios-prueba-seed.sh
+```
+
+El wrapper no vuelve a ejecutar `06-seed-desarrollo.sql` ni modifica las filas de perfiles.
+
 ### 2.2 Verificaciones
 
-`init-db.sh` comprueba al final de la instalación que existan las **23 tablas**, los **5 paquetes públicos** (`10` objetos `PACKAGE` y `PACKAGE BODY` con estatus `VALID`, sin objetos inválidos), **5 grants `EXECUTE`** sobre esos paquetes para `SAR_BACKEND`, los triggers y secuencias correspondientes, y el job programado `JOB_SEG_DEPURAR_AUDITORIA` habilitado. También verifica los privilegios efectivos de `SAR_BACKEND` y de las cuentas individuales, y que la presencia de datos de aplicación corresponda a `SAR_LOAD_DEV_SEED`.
+`init-db.sh` comprueba al final de la instalación que existan las **23 tablas**, los **5 paquetes públicos** (`10` objetos `PACKAGE` y `PACKAGE BODY` con estatus `VALID`, sin objetos inválidos), **5 grants `EXECUTE`** sobre esos paquetes para `SAR_BACKEND`, los triggers y secuencias correspondientes, y el job programado `JOB_SEG_DEPURAR_AUDITORIA` habilitado. También verifica los privilegios efectivos de `SAR_BACKEND`, las cuentas individuales cuando el seed está activo y que la presencia de datos de aplicación corresponda a `SAR_LOAD_DEV_SEED`.
 
 Las reglas de negocio se validan ejecutando los paquetes sobre una base nueva: creación y unicidad de solicitudes, retirada y reenvío, autorización, rechazo, cancelación, reautorización, aplicación, fechas de convocatoria, historiales y conservación de montos. Actualmente no existe una suite automatizada de estas reglas fuera de `init-db.sh`.
+
+### 2.3 Administración de perfiles
+
+La utilidad interactiva [`scripts/correos_usuarios.py`](scripts/correos_usuarios.py) lista los perfiles de estudiantes, aspirantes y administradores, indica si existe su cuenta Oracle cuando corresponde y permite seleccionar un perfil para cambiar su correo. No crea perfiles ni cuentas. Requiere Python 3 y `python-oracledb`:
+
+```bash
+python3 -m venv .venv-usuarios
+source .venv-usuarios/bin/activate
+python -m pip install -r scripts/requirements.txt
+python scripts/correos_usuarios.py
+```
+
+Por defecto se conecta a `127.0.0.1:1522/XEPDB1` como `SA_REDUCCION`. La contraseña se solicita sin mostrarla. Para otra conexión se aceptan `--host`, `--port`, `--service` y `--app-user`.
+
+La herramienta se conecta como el usuario propietario `SA_REDUCCION`; la contraseña se solicita sin mostrarla. Los aspirantes no tienen cuenta Oracle individual y se identifican con ficha, periodo y año. La herramienta conserva las restricciones de dominio definidas por Oracle para cada perfil. El correo inicial de los aspirantes sigue siendo obligatorio; esta utilidad solo actualiza perfiles ya registrados. No se debe ejecutar con la cuenta técnica `SAR_BACKEND`.
+
+El script comprueba que exista `Administradores.correo` antes de listar. Las instalaciones nuevas incluyen la columna en `02-crear-estructura.sql`; un esquema antiguo debe actualizarse antes de usar la herramienta. Las restricciones de correo de estudiantes y aspirantes siguen siendo las definidas en la base de datos.
 
 ## 3. Modelo de datos
 
@@ -109,6 +145,7 @@ Padrón de estudiantes identificado por `numero_control`.
 | `segundo_apellido` | `VARCHAR2(50)` | Según restricciones de tabla |
 | `carrera` | `VARCHAR2(100)` | Según restricciones de tabla |
 | `semestre` | `NUMBER(2)` | Según restricciones de tabla |
+| `correo` | `VARCHAR2(254)` | Opcional; sujeto a la restricción de correo de la tabla |
 
 #### Tabla: `Aspirantes`
 
@@ -136,6 +173,7 @@ Padrón de administradores identificado por `id_administrador`.
 | `nombre` | `VARCHAR2(50)` | NOT NULL |
 | `primer_apellido` | `VARCHAR2(50)` | NOT NULL |
 | `segundo_apellido` | `VARCHAR2(50)` | Según restricciones de tabla |
+| `correo` | `VARCHAR2(254)` | Opcional; valida formato general de correo |
 
 ### 3.3 Convocatorias y montos
 
@@ -336,7 +374,7 @@ Conserva estados y fotografías de importes de cada movimiento de la deducción.
 
 #### Tabla: `SEG_AUDITORIA_ACCESOS`
 
-Bitácora de intentos de acceso y eventos de sesión creada en [`docker/init-db/07-auditoria-seguridad.sql`](docker/init-db/07-auditoria-seguridad.sql). `SAR_BACKEND` solo inserta mediante `PKG_SEGURIDAD.registrar_evento` y no tiene acceso directo a la tabla.
+Bitácora de intentos de acceso y eventos de sesión creada en [`docker/init-db/05-auditoria-seguridad.sql`](docker/init-db/05-auditoria-seguridad.sql). `SAR_BACKEND` solo inserta mediante `PKG_SEGURIDAD.registrar_evento` y no tiene acceso directo a la tabla.
 
 | Atributo | Tipo | Indicaciones |
 | --- | --- | --- |
@@ -385,7 +423,7 @@ Solicitudes ── Historial_Solicitudes
 
 ## 5. Secuencias y triggers
 
-El esquema declara **17 secuencias** en total: **16** en el script `02` (una por tabla de negocio con identificador generado) más `seq_seg_auditoria_accesos` en [`docker/init-db/07-auditoria-seguridad.sql`](docker/init-db/07-auditoria-seguridad.sql) (arranca en `1`). En `02`, `seq_tipo_solicitudes` y `seq_formularios` arrancan en `3` y `seq_tipo_preguntas` y `seq_estatus_*` arrancan por encima de los catálogos que el propio script inserta.
+El esquema declara **17 secuencias** en total: **16** en el script `02` (una por tabla de negocio con identificador generado) más `seq_seg_auditoria_accesos` en [`docker/init-db/05-auditoria-seguridad.sql`](docker/init-db/05-auditoria-seguridad.sql) (arranca en `1`). En `02`, `seq_tipo_solicitudes` y `seq_formularios` arrancan en `3` y `seq_tipo_preguntas` y `seq_estatus_*` arrancan por encima de los catálogos que el propio script inserta.
 
 | Secuencia | Valor inicial |
 | --- | ---: |
@@ -412,7 +450,7 @@ El esquema declara **17 secuencias** en total: **16** en el script `02` (una por
 
 El esquema contiene **16 triggers de asignación de identificadores** y triggers adicionales de validación, protección de deducciones, inmutabilidad de historiales, control de plazos y no superposición de convocatorias. El registro histórico de estados y los cálculos de aplicación se realizan principalmente mediante paquetes PL/SQL.
 
-Los triggers `trg_cts_plazo` y `trg_convocatorias_intervalo` protegen la configuración de montos y los intervalos de las convocatorias. `trg_respuestas_validacion` comprueba que cada respuesta corresponda a la pregunta y al formulario, incluida la especificación opcional. Los triggers `trg_hist_solicitudes_inmutable`, `trg_hist_deducciones_inmutable` y `trg_hist_convocatorias_inmutable` protegen las bitácoras de modificaciones posteriores.
+Los triggers `trg_cts_plazo` y `trg_convocatorias_intervalo` protegen la configuración de montos y los intervalos de las convocatorias. `trg_respuestas_validacion` comprueba que cada respuesta corresponda a la pregunta y al formulario, incluida la especificación opcional. Los triggers `trg_hist_solicitudes_inmutable`, `trg_hist_deducciones_inmutable` y `trg_hist_convocatorias_inmutable` protegen las bitácoras de modificaciones posteriores. `trg_hist_convocatorias_inmutable` y `trg_cts_plazo` consultan `PKG_ADMINISTRADOR.convocatoria_en_baja` para permitir únicamente la baja administrativa de una convocatoria sin solicitudes; por eso se crean en el script `05`, después del paquete.
 
 ### 5.2 Catálogos iniciales
 
@@ -451,17 +489,17 @@ Incluye `validar_aspirante`, `mis_solicitudes`, `mis_deducciones`, `crear_solici
 
 ### 7.3 `PKG_ADMINISTRADOR`
 
-Incluye `listar_estudiantes`, `listar_solicitudes`, `listar_convocatorias`, `listar_respuestas`, `listar_deducciones`, `crear_solicitud_estudiante`, `rechazar_solicitud`, `autorizar_deduccion`, `cancelar_deduccion`, `aplicar_deduccion`, `actualizar_fechas_convocatoria`, `actualizar_monto_oficial`, `consultar_correo_solicitud` y `eliminar_convocatoria`. Esta última operación solo elimina convocatorias sin solicitudes ni historial de modificaciones y retira sus montos configurados dentro de la misma transacción.
+Incluye `listar_estudiantes`, `listar_solicitudes`, `listar_convocatorias`, `listar_respuestas`, `listar_deducciones`, `crear_solicitud_estudiante`, `rechazar_solicitud`, `autorizar_deduccion`, `cancelar_deduccion`, `aplicar_deduccion`, `actualizar_fechas_convocatoria`, `actualizar_monto_oficial`, `consultar_correo_solicitud` y `eliminar_convocatoria`. Esta última operación solo elimina convocatorias sin solicitudes registradas y retira, junto con ella, sus montos configurados y sus registros de historial dentro de la misma transacción.
 
 Las operaciones de autorización y aplicación conservan las reglas de estado y plazo. La aplicación recalcula el monto oficial y registra una nueva fotografía de los importes en `Historial_Deducciones`.
 
 ### 7.4 `PKG_SEGURIDAD`
 
-Creado en [`docker/init-db/07-auditoria-seguridad.sql`](docker/init-db/07-auditoria-seguridad.sql). Expone `registrar_evento` (con `PRAGMA AUTONOMOUS_TRANSACTION` para confirmar eventos de seguridad sin interferir con transacciones de negocio) y `correo_aspirante`. El mismo script declara el procedimiento administrativo `PRC_SEG_DEPURAR_AUDITORIA` y el job diario `JOB_SEG_DEPURAR_AUDITORIA`, sin concederlos a `SAR_BACKEND`.
+Creado en [`docker/init-db/05-auditoria-seguridad.sql`](docker/init-db/05-auditoria-seguridad.sql). Expone `registrar_evento` (con `PRAGMA AUTONOMOUS_TRANSACTION` para confirmar eventos de seguridad sin interferir con transacciones de negocio) y `correo_aspirante`. El mismo script declara el procedimiento administrativo `PRC_SEG_DEPURAR_AUDITORIA` y el job diario `JOB_SEG_DEPURAR_AUDITORIA`, sin concederlos a `SAR_BACKEND`.
 
 ### 7.5 `PKG_FORMULARIO`
 
-Creado en [`docker/init-db/07-paquete-formulario.sql`](docker/init-db/07-paquete-formulario.sql). Expone `convocatorias_abiertas`, `obtener_formulario`, `mis_respuestas` y `crear_solicitud` (envío atómico inicial sobre `PKG_SOLICITUDES_CORE.crear` garantizando el registro histórico inicial `PENDIENTE`).
+Creado en [`docker/init-db/05-crear-paquetes-permisos.sql`](docker/init-db/05-crear-paquetes-permisos.sql). Expone `convocatorias_abiertas`, `obtener_formulario`, `mis_respuestas` y `crear_solicitud` (envío atómico inicial sobre `PKG_SOLICITUDES_CORE.crear` garantizando el registro histórico inicial `PENDIENTE`).
 
 ### 7.6 Cobertura por módulo y equipo
 
@@ -781,9 +819,9 @@ La exportación es de esquema, no de la instancia completa. Queda fuera del `.dm
 
 | Elemento | Motivo | Cómo se recupera |
 | --- | --- | --- |
-| Cuentas Oracle (`SA_REDUCCION`, `SAR_BACKEND`, `ALU_21281181`, `SA01`) | Los usuarios se definen a nivel de instancia. | Scripts `03-crear-identidades-roles.sql` y `04-crear-cuenta-tecnica.sql`, con sus contraseñas desde `.env`. |
+| Cuentas Oracle (`SA_REDUCCION`, `SAR_BACKEND` y, opcionalmente, cuentas individuales de prueba) | Los usuarios se definen a nivel de instancia. | Scripts `03-crear-identidades-roles.sql`, `04-crear-cuenta-tecnica.sql` y `07-crear-usuarios-prueba-seed.sql`; credenciales de prueba desde `.env` solo si el seed está activo. |
 | Roles `ROL_SAR_ESTUDIANTE_SIM` y `ROL_SAR_ADMIN_SIM` | Son objetos de instancia. | Mismo script `03`. |
-| Grants de `EXECUTE` a `SAR_BACKEND` | Los privilegios no viajan en la exportación de esquema. | `05-crear-paquetes-permisos.sql`, `07-auditoria-seguridad.sql` y `07-paquete-formulario.sql`. |
+| Grants de roles de acceso y `EXECUTE` a `SAR_BACKEND` | Los privilegios no viajan en la exportación de esquema. | `03-crear-identidades-roles.sql`, `07-crear-usuarios-prueba-seed.sql`, `05-crear-paquetes-permisos.sql` y `05-auditoria-seguridad.sql`. |
 | Directorio `SAR_BACKUP_DIR` y sus grants | Objeto de instancia. | Lo crea `01-configurar-esquema.sql`; una instalación limpia ya lo incluye. |
 | Contraseñas de cualquier cuenta | Nunca se exportan. | Se toman de `.env`. |
 | Datos de otras PDB o del contenedor raíz | Fuera del alcance de `SCHEMAS=SA_REDUCCION`. | No aplica: el proyecto vive solo en `XEPDB1`. |
@@ -798,8 +836,8 @@ En resumen: el `.dmp` recupera los objetos y datos de la aplicación, y los scri
 - [Identidades y roles](docker/init-db/03-crear-identidades-roles.sql)
 - [Cuenta técnica](docker/init-db/04-crear-cuenta-tecnica.sql)
 - [Paquetes PL/SQL y permisos](docker/init-db/05-crear-paquetes-permisos.sql)
-- [Auditoría de seguridad y depuración](docker/init-db/07-auditoria-seguridad.sql)
-- [Paquete de formulario dinámico](docker/init-db/07-paquete-formulario.sql)
+- [Auditoría de seguridad y depuración](docker/init-db/05-auditoria-seguridad.sql)
+- [Paquetes PL/SQL, incluido el formulario dinámico](docker/init-db/05-crear-paquetes-permisos.sql)
 - [Datos de desarrollo](docker/init-db/06-seed-desarrollo.sql)
 - [Orquestador de inicialización](docker/init-db/init-db.sh)
 - [Configuración de Docker Compose](docker-compose.yml)

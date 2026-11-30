@@ -39,6 +39,7 @@ DECLARE
   v_anio NUMBER;
   v_conv_tmp NUMBER;
   v_n NUMBER;
+  v_n2 NUMBER;
   v_json_f1 CLOB;
   v_json_f2 CLOB;
   v_json_mixta CLOB;
@@ -291,7 +292,7 @@ BEGIN
     ok(SQLCODE = -20917, '12b. rechaza convocatoria con intervalo traslapado (-20917)');
   END;
 
-  -- 13. Eliminar convocatoria solo sin solicitudes ni historial.
+  -- 13. Eliminar convocatoria solo sin solicitudes; el historial no bloquea.
   BEGIN
     PKG_ADMINISTRADOR.eliminar_convocatoria('SA01', v_conv);
     ok(FALSE, '13a. no elimina convocatoria con solicitudes');
@@ -311,12 +312,10 @@ BEGIN
     500, 650, v_conv_tmp);
   PKG_ADMINISTRADOR.actualizar_fechas_convocatoria('SA01', v_conv_tmp,
     DATE '2199-02-02', DATE '2199-02-11', DATE '2199-02-21', DATE '2199-03-02');
-  BEGIN
-    PKG_ADMINISTRADOR.eliminar_convocatoria('SA01', v_conv_tmp);
-    ok(FALSE, '13c. no elimina convocatoria con historial');
-  EXCEPTION WHEN OTHERS THEN
-    ok(SQLCODE = -20919, '13c. conserva convocatoria con historial (-20919)');
-  END;
+  PKG_ADMINISTRADOR.eliminar_convocatoria('SA01', v_conv_tmp);
+  SELECT COUNT(*) INTO v_n FROM Convocatorias WHERE id_convocatoria = v_conv_tmp;
+  SELECT COUNT(*) INTO v_n2 FROM Historial_Convocatorias WHERE id_convocatoria = v_conv_tmp;
+  ok(v_n = 0 AND v_n2 = 0, '13c. elimina convocatoria sin solicitudes y su historial');
 
   -- 13. Aspirante con doble periodo desambiguado a convocatoria abierta.
   PKG_ASPIRANTE.validar_aspirante('F2026A001', 'MOPA080512MDFRNN01', v_ficha, v_per, v_anio);

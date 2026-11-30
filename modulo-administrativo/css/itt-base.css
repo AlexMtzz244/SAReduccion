@@ -76,6 +76,7 @@ body {
   background-color: var(--itt-gris-fondo);
   color: var(--itt-texto);
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -676,7 +677,11 @@ a:hover { text-decoration: underline; color: var(--itt-azul); }
   padding: 14px 20px;
   font-size: .8rem;
   margin-top: auto;
+  flex-shrink: 0;
 }
+
+/* El pie queda al final aunque alguna extensión inserte nodos después de él. */
+body > footer.itt-footer { order: 100; }
 
 #pagina-panel-admin .itt-footer {
   background-color: var(--adm-azul, #337AB7);

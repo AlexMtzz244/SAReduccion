@@ -4,7 +4,7 @@
 #
 # FINALIDAD
 #   Orquestar la creacion del esquema, los roles, las cuentas, los paquetes
-#   PL/SQL y (opcionalmente) los datos de desarrollo en un volumen vacio.
+#   PL/SQL y (opcionalmente) los datos y cuentas de desarrollo en un volumen vacio.
 #
 # POR QUE ES NECESARIO
 #   La imagen gvenzl/oracle-xe ejecuta los archivos de
@@ -18,7 +18,8 @@
 #   * Solo se ejecuta con un volumen vacio. Si Oracle ya inicializo la base,
 #     la imagen no vuelve a invocarlo.
 #   * Las variables de .env llegan al contenedor via docker-compose.yml.
-#   * SAR_LOAD_DEV_SEED controla la carga de datos ficticios (false en produccion).
+#   * SAR_LOAD_DEV_SEED controla los datos y cuentas adicionales del seed.
+#     Las cuentas base ALU_21281181 y SA01 se crean siempre.
 #
 # ADVERTENCIAS
 #   * Un error detiene el arranque del contenedor a proposito: es preferible
@@ -32,9 +33,14 @@ set +x
 readonly init_dir=/opt/sareduccion/init-db
 readonly oracle_pdb=${SAR_ORACLE_DATABASE:-XEPDB1}
 # Numero de tablas creadas por 02-crear-estructura.sql (22) mas la bitacora
-# SEG_AUDITORIA_ACCESOS de 07-auditoria-seguridad.sql (1). Si se agrega o quita
+# SEG_AUDITORIA_ACCESOS de 05-auditoria-seguridad.sql (1). Si se agrega o quita
 # una tabla, actualizar esta constante y el inventario del script 02.
 readonly expected_tables=23
+
+sar_seed_activo=false
+case "${SAR_LOAD_DEV_SEED:-false}" in
+  true|TRUE|True|1|yes|YES|Yes) sar_seed_activo=true ;;
+esac
 
 required_variables=(
   ORACLE_PASSWORD
@@ -67,25 +73,20 @@ for variable in ORACLE_APP_USER ORACLE_BACKEND_USER ORACLE_ALUMNO_USER ORACLE_AD
   fi
 done
 
-if [[ "$ORACLE_APP_USER" != SA_REDUCCION || "$ORACLE_BACKEND_USER" != SAR_BACKEND || "$ORACLE_ALUMNO_USER" != ALU_21281181 || "$ORACLE_ADMIN_USER" != SA01 ]]; then
-  printf 'Usa SA_REDUCCION, SAR_BACKEND, ALU_21281181 y SA01 para los usuarios Oracle.\n' >&2
+if [[ "$ORACLE_APP_USER" != SA_REDUCCION || "$ORACLE_BACKEND_USER" != SAR_BACKEND ||
+      "$ORACLE_ALUMNO_USER" != ALU_21281181 || "$ORACLE_ADMIN_USER" != SA01 ]]; then
+  printf 'Usa SA_REDUCCION, SAR_BACKEND, ALU_21281181 y SA01 para las cuentas Oracle.\n' >&2
   exit 1
 fi
 
 for variable in ORACLE_APP_PASSWORD ORACLE_BACKEND_PASSWORD ORACLE_ALUMNO_PASSWORD ORACLE_ADMIN_PASSWORD; do
   password_value=${!variable}
-  if [[ ${#password_value} -lt 8 || ! "$password_value" =~ ^[A-Za-z0-9_!%+=.-]+$ ]]; then
-    printf 'La clave de %s contiene caracteres no compatibles con SQL*Plus.\n' "$variable" >&2
+  if [[ ${#password_value} -lt 8 || ${#password_value} -gt 128 ||
+        ! "$password_value" =~ ^[A-Za-z0-9_!%+=.-]+$ ]]; then
+    printf 'La clave de %s no es compatible con SQL*Plus (8-128 caracteres).\n' "$variable" >&2
     exit 1
   fi
 done
-
-# Datos ficticios de desarrollo: se cargan solo si SAR_LOAD_DEV_SEED esta activo.
-# En produccion debe quedar desactivado.
-sar_seed_activo=false
-case "${SAR_LOAD_DEV_SEED:-false}" in
-  true|TRUE|True|1|yes|YES|Yes) sar_seed_activo=true ;;
-esac
 
 run_as_sys() {
   local script=$1
@@ -134,12 +135,13 @@ run_as_app 02-crear-estructura.sql
 run_as_sys 03-crear-identidades-roles.sql
 run_as_sys 04-crear-cuenta-tecnica.sql
 run_as_app 05-crear-paquetes-permisos.sql
-run_as_app 07-auditoria-seguridad.sql
-run_as_app 07-paquete-formulario.sql
+run_as_app 05-auditoria-seguridad.sql
 
 if [[ "$sar_seed_activo" == true ]]; then
   printf 'Cargando datos de desarrollo (SAR_LOAD_DEV_SEED activo).\n'
   run_as_app 06-seed-desarrollo.sql
+  printf 'Creando cuentas Oracle para los perfiles del seed.\n'
+  run_as_sys 07-crear-usuarios-prueba-seed.sql
 else
   printf 'Omitiendo datos de desarrollo (SAR_LOAD_DEV_SEED desactivado).\n'
 fi
@@ -184,14 +186,22 @@ BEGIN
      AND STATUS = 'VALID';
   assert_count(n, 10, 'paquetes validos');
 
+  SELECT COUNT(*) INTO n FROM DBA_USERS WHERE USERNAME = '${ORACLE_BACKEND_USER}';
+  assert_count(n, 1, 'cuenta Oracle tecnica');
+
   SELECT COUNT(*) INTO n FROM DBA_USERS
-    WHERE USERNAME IN ('${ORACLE_ALUMNO_USER}', '${ORACLE_ADMIN_USER}', '${ORACLE_BACKEND_USER}');
-  assert_count(n, 3, 'usuarios Oracle');
+    WHERE USERNAME IN ('${ORACLE_ALUMNO_USER}', '${ORACLE_ADMIN_USER}');
+  assert_count(n, 2, 'cuentas Oracle base');
 
   SELECT COUNT(*) INTO n FROM DBA_ROLE_PRIVS
    WHERE (GRANTEE = '${ORACLE_ALUMNO_USER}' AND GRANTED_ROLE = 'ROL_SAR_ESTUDIANTE_SIM')
       OR (GRANTEE = '${ORACLE_ADMIN_USER}' AND GRANTED_ROLE = 'ROL_SAR_ADMIN_SIM');
-  assert_count(n, 2, 'roles asignados');
+  assert_count(n, 2, 'roles asignados a cuentas base');
+
+  SELECT COUNT(*) INTO n FROM DBA_SYS_PRIVS
+   WHERE GRANTEE IN ('ROL_SAR_ESTUDIANTE_SIM', 'ROL_SAR_ADMIN_SIM')
+     AND PRIVILEGE = 'CREATE SESSION';
+  assert_count(n, 2, 'roles de estudiante y administrador permiten iniciar sesion');
 
   SELECT COUNT(*) INTO n FROM DBA_SYS_PRIVS
    WHERE GRANTEE = '${ORACLE_BACKEND_USER}' AND PRIVILEGE = 'CREATE SESSION';
@@ -240,6 +250,32 @@ BEGIN
     assert_min(n, 1, 'datos de desarrollo cargados (Estudiantes)');
     SELECT COUNT(*) INTO n FROM ${ORACLE_APP_USER}.Aspirantes;
     assert_min(n, 1, 'datos de desarrollo cargados (Aspirantes)');
+
+    SELECT COUNT(*) INTO n
+      FROM ${ORACLE_APP_USER}.Estudiantes e
+     WHERE NOT EXISTS (
+       SELECT 1
+         FROM DBA_USERS u
+         JOIN DBA_ROLE_PRIVS r ON r.GRANTEE = u.USERNAME
+        WHERE u.USERNAME = 'ALU_' || UPPER(e.numero_control)
+          AND u.ACCOUNT_STATUS = 'OPEN'
+          AND r.GRANTED_ROLE = 'ROL_SAR_ESTUDIANTE_SIM'
+          AND r.DEFAULT_ROLE = 'YES'
+     );
+    assert_count(n, 0, 'cuentas abiertas y con rol de todos los estudiantes seed');
+
+    SELECT COUNT(*) INTO n
+      FROM ${ORACLE_APP_USER}.Administradores a
+     WHERE NOT EXISTS (
+       SELECT 1
+         FROM DBA_USERS u
+         JOIN DBA_ROLE_PRIVS r ON r.GRANTEE = u.USERNAME
+        WHERE u.USERNAME = UPPER(a.id_administrador)
+          AND u.ACCOUNT_STATUS = 'OPEN'
+          AND r.GRANTED_ROLE = 'ROL_SAR_ADMIN_SIM'
+          AND r.DEFAULT_ROLE = 'YES'
+     );
+    assert_count(n, 0, 'cuentas abiertas y con rol de todos los administradores seed');
   ELSE
     assert_count(n, 0, 'sin datos de desarrollo (Estudiantes)');
   END IF;

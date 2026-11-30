@@ -25,12 +25,12 @@
 .opcion-radio {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 6px 10px;
   border: 1px solid var(--itt-gris-borde);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--itt-blanco);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 .opcion-radio:hover { border-color: var(--itt-azul-claro); }
 .opcion-radio input[type="radio"] {
@@ -42,7 +42,7 @@
   display: block;
   margin: 0;
   font-weight: 400;
-  font-size: .92rem;
+  font-size: .9rem;
   color: var(--itt-texto);
   cursor: pointer;
   flex: 1;
@@ -62,23 +62,23 @@
 /* Instrucciones del formulario (conservan los saltos de linea) */
 .instrucciones-texto { white-space: pre-line; flex: 1; }
 
-/* Aviso de reenvio */
+/* Aviso de reenvio: Bootstrap 3 alert-warning */
 .banner-reenvio {
-  background: #fff8e1;
-  border: 1px solid #f0b429;
-  border-left: 4px solid #f0b429;
-  border-radius: 6px;
-  padding: 12px 14px;
+  background: #fcf8e3;
+  border: 1px solid #faebcc;
+  border-radius: 4px;
+  padding: 15px;
   margin-bottom: 16px;
-  color: #5a4000;
+  color: #8a6d3b;
   font-size: .9rem;
 }
-.banner-reenvio strong { color: #3d2b00; }
+.banner-reenvio strong { color: #8a6d3b; }
 .banner-reenvio .comentario-admin {
   margin-top: 8px;
   padding: 8px 10px;
-  background: #fffdf3;
-  border-radius: 4px;
+  background: rgba(255,255,255,.55);
+  border-left: 3px solid #faebcc;
+  border-radius: 0 4px 4px 0;
   font-style: italic;
   white-space: pre-line;
 }
@@ -87,6 +87,102 @@
 .acciones-alerta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; width: 100%; }
 .alerta { flex-wrap: wrap; }
 .btn-itt { text-decoration: none; }
+
+/* --- Barra azul: título del formulario con la densidad del panel --- */
+#pagina-formulario-dinamico .itt-navbar-sistema { font-size: 15px; }
+#pagina-formulario-dinamico .itt-navbar-user a.btn-cerrar-sesion { text-decoration: none; }
+
+/* Alertas generadas por JS: look Bootstrap 3 (alert-info / alert-warning / etc.) */
+#pagina-formulario-dinamico .alerta {
+  padding: 15px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+#pagina-formulario-dinamico .alerta.alerta-info {
+  color: #31708f;
+  background-color: #d9edf7;
+  border-color: #bce8f1;
+}
+#pagina-formulario-dinamico .alerta.alerta-advertencia {
+  color: #8a6d3b;
+  background-color: #fcf8e3;
+  border-color: #faebcc;
+}
+#pagina-formulario-dinamico .alerta.alerta-exito {
+  color: #3c763d;
+  background-color: #dff0d8;
+  border-color: #d6e9c6;
+}
+#pagina-formulario-dinamico .alerta.alerta-error {
+  color: #a94442;
+  background-color: #f2dede;
+  border-color: #ebccd1;
+}
+
+/* --- Paneles del formulario con el estilo de panel-estatus --- */
+#pagina-formulario-dinamico .card-itt {
+  background: var(--itt-blanco);
+  border: 1px solid var(--sii-azul, #337ab7);
+  border-radius: 4px;
+  box-shadow: 0 1px 1px rgba(0,0,0,.05);
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+#pagina-formulario-dinamico .card-itt-header {
+  background: var(--sii-azul, #337ab7);
+  color: var(--itt-blanco);
+  padding: 10px 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+#pagina-formulario-dinamico .card-itt-header i { font-size: 1rem; opacity: .9; }
+#pagina-formulario-dinamico .card-itt-body { padding: 15px; }
+
+/* Tarjeta del alumno como panel blanco con borde azul (sin degradado) */
+#pagina-formulario-dinamico .info-alumno-card {
+  background: var(--itt-blanco);
+  border: 1px solid var(--sii-azul, #337ab7);
+  border-radius: 4px;
+  box-shadow: 0 1px 1px rgba(0,0,0,.05);
+  padding: 15px;
+  margin-bottom: 20px;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+/* Barra de pasos con dos pasos (mismo estilo de panel-estatus) */
+#pagina-formulario-dinamico .step-numero {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: 3px solid #ddd;
+  background: var(--itt-blanco);
+  color: #bbb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: .9rem;
+  flex-shrink: 0;
+}
+#pagina-formulario-dinamico .step.activo .step-numero {
+  background: var(--itt-blanco);
+  border-color: var(--itt-azul);
+  color: var(--itt-azul);
+  box-shadow: 0 0 0 4px rgba(51,122,183,.18);
+}
+#pagina-formulario-dinamico .step.completado .step-numero {
+  background: #5cb85c;
+  border-color: #5cb85c;
+  color: var(--itt-blanco);
+}
+#pagina-formulario-dinamico .step.activo .step-label { color: var(--itt-azul); }
+#pagina-formulario-dinamico .step.completado .step-label { color: #3c763d; }
+#pagina-formulario-dinamico .step-linea.completada { background: #5cb85c; }
 
 /* Resumen de confirmacion */
 .resumen-solicitud { margin: 14px 0 0; }
@@ -122,29 +218,7 @@
 /* Telefonos */
 @media (max-width: 600px) {
   #pagina-formulario-dinamico .itt-header-top { justify-content: center; padding: 8px 12px; }
-  #pagina-formulario-dinamico .logo-header--formulario { max-height: 40px; }
-  #pagina-formulario-dinamico .itt-navbar {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-  }
-  #pagina-formulario-dinamico .itt-navbar-links { flex: 1; min-width: 0; gap: 4px; }
-  #pagina-formulario-dinamico .itt-navbar-links li { flex: 1 1 0; min-width: 0; }
-  #pagina-formulario-dinamico .itt-navbar-links li a {
-    text-align: center;
-    padding: 8px 4px;
-    font-size: .8rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  #pagina-formulario-dinamico .itt-navbar-user { width: auto; flex-shrink: 0; gap: 0; }
-  #pagina-formulario-dinamico .itt-navbar-user .fa-user-circle,
-  #pagina-formulario-dinamico #nombre-usuario-nav { display: none; }
-
-  .opcion-radio { padding: 10px; }
+  .opcion-radio { padding: 8px 10px; }
   .especificacion { margin-left: 8px; }
   #barra-botones { flex-direction: column-reverse; }
   #barra-botones > div { margin-left: 0 !important; width: 100%; flex-direction: column; }
@@ -152,7 +226,6 @@
 }
 
 /* Clases de apoyo sin estilos en linea (RNF-66) */
-.logo-header--formulario { max-height: 54px; }
 .confirmacion-bloque { margin-top: 16px; }
 .confirmacion-label { display: flex; align-items: flex-start; gap: 10px; font-weight: 500; cursor: pointer; }
 .confirmacion-check { margin-top: 3px; }
