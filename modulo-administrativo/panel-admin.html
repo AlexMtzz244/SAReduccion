@@ -209,20 +209,32 @@
         </div>
 
         <!-- Área de decisión -->
-        <div class="decision-box" id="area-decision">
-          <div class="decision-titulo">
+        <section class="decision-box" id="area-decision" aria-labelledby="decision-titulo">
+          <h4 class="decision-titulo" id="decision-titulo">
             <i class="fa fa-gavel"></i> Tomar Decisión
-          </div>
+          </h4>
+          <p class="decision-ayuda">La decisión se guardará y su aviso se enviará automáticamente al correo registrado del solicitante.</p>
 
-          <!-- Alerta de la decisión -->
-          <div id="alerta-decision"></div>
+          <div id="alerta-decision" aria-live="polite"></div>
+          <div class="form-group decision-comentario" id="grupo-comentario">
+            <label for="comentario-correccion">Comentario para el solicitante</label>
+            <textarea id="comentario-correccion" name="comentario_correccion"
+              class="form-control-itt" rows="3" maxlength="500"
+              aria-describedby="comentario-ayuda comentario-contador"
+              placeholder="Agregue una observación o, si va a rechazar, explique qué debe corregirse."></textarea>
+            <div class="decision-comentario-pie">
+              <span id="comentario-ayuda">Opcional al aceptar, aplicar o cancelar. Obligatorio al rechazar.</span>
+              <span id="comentario-contador">0 / 500</span>
+            </div>
+          </div>
+          <p id="decision-definitiva" class="decision-advertencia" hidden>La aplicación de la deducción es definitiva.</p>
 
           <div class="decision-acciones">
             <button type="button" id="btn-aprobar" class="btn-aprobar">
-              <i class="fa fa-check"></i> Aprobar Solicitud
+              <i class="fa fa-check"></i> Aceptar solicitud
             </button>
             <button type="button" id="btn-rechazar" class="btn-rechazar">
-              <i class="fa fa-times"></i> Rechazar / Solicitar Corrección
+              <i class="fa fa-times"></i> Rechazar solicitud
             </button>
             <button type="button" id="btn-reautorizar" class="btn-aprobar">
               <i class="fa fa-refresh"></i> Reautorizar Deducción
@@ -234,27 +246,17 @@
               <i class="fa fa-flag-checkered"></i> Aplicar Deducción
             </button>
           </div>
-        </div>
-          <section id="editor-decision-correo" hidden aria-label="Confirmar decisión y correo">
-            <h4 id="titulo-decision-correo"></h4>
-            <label><input type="checkbox" id="agregar-comentario"> Agregar comentario</label>
-          <div class="form-group" id="grupo-comentario" hidden>
-            <label for="comentario-correccion">
-              Comentario para el solicitante
-              <span class="nota-opcional">(opcional; obligatorio solo al rechazar)</span>
-            </label>
-            <textarea
-              id="comentario-correccion"
-              name="comentario_correccion"
-              class="form-control-itt"
-              rows="3"
-              maxlength="2000"
-              placeholder="Escriba el comentario que recibirá el solicitante..."
-            ></textarea>
-          </div>
+          <p id="decision-progreso" class="decision-progreso" role="status" aria-live="polite"></p>
+        </section>
 
-          <div class="correo-preview-wrap">
-            <p>Vista previa del correo que recibirá el solicitante</p>
+        <details id="vista-previa-correo" class="correo-preview-wrap">
+          <summary>Vista previa del correo <span id="correo-estado-resumen" class="correo-estado-resumen"></span></summary>
+          <div class="correo-preview-contenido">
+            <p id="correo-preview-ayuda" class="decision-ayuda"></p>
+            <div id="selector-plantilla-correo" class="correo-selector">
+              <label for="correo-plantilla">Plantilla a consultar</label>
+              <select id="correo-plantilla" class="form-control-itt"></select>
+            </div>
             <article class="correo-preview-card">
               <header class="correo-preview-header"><b>SAReducción</b><br>Instituto Tecnológico de Toluca</header>
               <div class="correo-preview-body">
@@ -266,17 +268,7 @@
               </div>
             </article>
           </div>
-            <button type="button" class="btn-aprobar" id="confirmar-decision-correo">Confirmar y enviar</button>
-            <button type="button" class="btn-itt btn-secundario" id="btn-volver-decision-correo">Volver</button>
-          </section>
-        <form id="form-notificacion" class="notificacion-manual-box">
-          <div class="form-group">
-            <label for="mensaje-notificacion">Aviso por correo</label>
-            <textarea id="mensaje-notificacion" name="mensaje" class="form-control-itt" rows="3" maxlength="2000" required></textarea>
-          </div>
-          <button type="submit" class="btn-itt btn-secundario">Enviar aviso</button>
-          <p role="status"></p>
-        </form>
+        </details>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-itt btn-secundario" data-cerrar-detalle>

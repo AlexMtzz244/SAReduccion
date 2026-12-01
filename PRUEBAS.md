@@ -1,6 +1,6 @@
 # Guía de pruebas — SAReducción
 
-Checklist práctico de todas las pruebas automatizadas, manuales, de correo SMTP y de seguridad que puedes ejecutar sobre el estado actual del proyecto (rama `main`).
+Checklist práctico de todas las pruebas automatizadas, manuales, de correo SMTP y de seguridad que puedes ejecutar sobre el proyecto integrado. La actualización de comentarios y avisos directos se mantiene en `equipo-6/notificaciones`, basada en `Prueba_1`.
 
 ---
 
@@ -75,13 +75,25 @@ auditoría siga siendo no bloqueante; y que un fallo SMTP esperado de
 notificaciones produzca un `WARN`, mientras que fallos de Oracle o inesperados
 en tareas asíncronas produzcan un único `ERROR` con traza.
 
-### B. Sintaxis JS y pruebas JSDOM de ambos módulos (120 verificaciones definidas)
+### B. Sintaxis JS y pruebas JSDOM de ambos módulos (145 verificaciones)
 Requieren **Node.js 16 o superior** y simulan las respuestas del backend sin necesitar Oracle, Docker ni navegador.
 - [`modulo-solicitante/pruebas/formulario.test.js`](modulo-solicitante/pruebas/formulario.test.js) (64 verificaciones): preguntas `ABIERTA`, `OPCION_UNICA` y `MIXTA`, validaciones en vivo, envío con token CSRF, manejo de errores (`400`, `401`, `403`, `409`, `500`), solicitud existente, flujo de reenvío (precarga, cambio de tipo, estados no permitidos), aspirantes, aislamiento de roles y XSS.
 - [`modulo-solicitante/pruebas/panel-solicitante.test.js`](modulo-solicitante/pruebas/panel-solicitante.test.js) (23 verificaciones): validación de login alumno/aspirante, flujo OTP de aspirante (`202` + reenvío `429` + confirmación), perfil sin CURP, convocatorias, retiro con CSRF, acciones por estado, XSS y aislamiento de roles.
-- [`modulo-administrativo/pruebas/panel-admin.test.js`](modulo-administrativo/pruebas/panel-admin.test.js) (41 verificaciones): bandeja, filtros (incluido `Retiradas`), ordenamiento, modal de respuestas (numeración, resumen de respondidas y filtro `Sin respuesta`), vista previa de correo, rechazo obligatorio, aplicación con comentario opcional, aviso manual (`422`), menú de cuenta, eliminación protegida de convocatorias, formato de fechas `dd/mm/aaaa`, `<dialog>` de convocatorias, alta con validaciones, historial comparativo y XSS.
+- [`modulo-administrativo/pruebas/panel-admin.test.js`](modulo-administrativo/pruebas/panel-admin.test.js) (58 verificaciones): bandeja, filtros (incluido `Retiradas`), ordenamiento, modal de respuestas (numeración, resumen de respondidas y filtro `Sin respuesta`), campo único de comentario, decisión directa con CSRF, rechazo obligatorio, vista previa de estados ya registrados, escape HTML, bloqueo de dobles clics, conservación del texto ante error, límite de 500 bytes UTF-8 en Oracle, aplicación con comentario opcional, ausencia de un segundo envío manual, menú de cuenta, eliminación protegida de convocatorias, formato de fechas `dd/mm/aaaa`, `<dialog>` de convocatorias, alta con validaciones, historial comparativo y XSS.
 
-> **Fallo conocido fuera de este cambio:** `npm test` se detiene en `panel-solicitante.test.js` porque espera tres elementos `.solicitud-card`, mientras que el panel actual genera una tabla. No se modificó ese módulo; las 120 verificaciones son el total definido en los tres archivos de prueba, no el resultado de una ejecución completa exitosa.
+**Resultado de esta actualización (1 de diciembre de 2026):** `npm test`
+completó las tres suites: formulario 64/64, login y panel solicitante 23/23,
+panel administrativo 58/58. Se actualizaron las pruebas del solicitante para
+usar la tabla, el detalle y los enlaces `?reenviar=` del Equipo 3; su interfaz y
+su lógica no se modificaron. Las pruebas Java sin `*IntegrationTest` completaron
+127 casos sin fallos. Esto no sustituye la validación de Oracle 12c y SMTP desde
+la infraestructura de producción.
+
+La vista del modal generada con datos ficticios también se revisó en navegador
+con los estilos reales: un campo de comentario, botones según estado y plantilla
+de rechazo. A 390×844, el modal y su cuerpo midieron 358 px de ancho tanto en
+`clientWidth` como en `scrollWidth` (sin desbordamiento horizontal). Esta revisión
+visual no acredita una nueva entrega de correo real por Brevo.
 
 ```powershell
 $archivosJS = @(
@@ -175,7 +187,9 @@ Valida cabeceras HTTP y CSP estricta sin `unsafe-inline` en Nginx, rechazos `401
    - En **Ver respuestas**, comprobar que aparezcan todas las preguntas del formulario en orden. Las respuestas de opción deben mostrar la opción elegida y las respuestas mixtas deben incluir su especificación; una observación opcional sin contenido debe aparecer como "Sin respuesta".
 3. **Ciclo de decisión:**
    - En una solicitud `PENDIENTE` (ej. `F2026B007` o `21281189`): aprobar sin seleccionar un monto (comentario opcional). El backend deberá usar automáticamente inscripción para aspirantes o reinscripción para estudiantes y el monto con ID más alto de ese tipo. La solicitud deberá cambiar a `AUTORIZADO`, generar deducción y permitir luego **Aplicar deducción** (estado final inmutable `APLICADO`) o **Cancelar deducción** (pasa a `CANCELADO` y habilita **Reautorizar**).
-   - En otra solicitud `PENDIENTE`: probar **Rechazar** sin comentario (debe exigir motivo obligatorio) y luego con motivo (cambia a `RECHAZADO`).
+   - En otra solicitud `PENDIENTE`: pulsar **Rechazar solicitud** sin comentario (debe exigir motivo y no enviar la petición); escribirlo en el único campo y pulsar de nuevo (cambia a `RECHAZADO` y el backend inicia el correo).
+   - Abrir la vista previa desplegable, seleccionar `Rechazado` y comprobar su plantilla. Consultar después una solicitud rechazada: debe mostrar el último motivo sin reenviar correos.
+   - Comprobar que **Aceptar solicitud** funciona con y sin comentario sin un segundo paso de confirmación. Durante el guardado, los botones quedan bloqueados; ante un error de guardado, el texto permanece.
 4. **Módulo de Convocatorias (Equipo 4) y barra común:**
    - En la barra superior de `panel-admin.html`, usar el botón **`Convocatorias ▾`** (junto a **`Panel administrativo`**) para navegar entre:
      - `convocatorias-admin.html` (listado, búsqueda, filtros por año/estado, modal de detalle y modal de edición).
@@ -242,7 +256,6 @@ curl.exe -s -I http://localhost:8081/administrativo/convocatorias-admin.html
 
 ## 7. Escenarios que NO aplican aún (pendientes fuera de alcance)
 
-- **Notificaciones por correo a estudiantes:** Aún no existe tabla/servicio institucional de correos para alumnos.
 - **Generación de recibos y sistema de pagos:** El flujo termina en deducción `APLICADO`.
 - **Validación en Oracle 12c y despliegue productivo (TLS/HSTS):** Pendiente de entrega de infraestructura oficial.
 

@@ -711,6 +711,7 @@ const PanelAdmin = {
 
   /* ── Ver detalle de solicitud y cargar historial ── */
   async verDetalle(idSolicitud) {
+    if (this._decidiendo) return;
     Spinner.show();
     try {
       const solicitud = await Http.get(`/solicitudes/${idSolicitud}`);
@@ -860,9 +861,11 @@ const PanelAdmin = {
   renderDetalle(solicitud) {
     this._solicitudActual = solicitud;
     document.getElementById('comentario-correccion').value = '';
-    const aviso = document.getElementById('form-notificacion');
-    aviso.reset();
-    aviso.querySelector('[role="status"]').textContent = '';
+    const campo = document.getElementById('comentario-correccion');
+    campo.required = false;
+    campo.setCustomValidity('');
+    campo.removeAttribute('aria-invalid');
+    Alerta.limpiar('alerta-decision');
 
     // Datos generales
     const campos = {
@@ -959,84 +962,121 @@ const PanelAdmin = {
     document.getElementById('btn-reautorizar')?.addEventListener('click', () => this.reautorizar());
     document.getElementById('btn-cancelar-deduccion')?.addEventListener('click', () => this.cancelarDeduccion());
     document.getElementById('btn-aplicar-deduccion')?.addEventListener('click', () => this.aplicarDeduccion());
-    document.getElementById('agregar-comentario')?.addEventListener('change', () => this.alternarComentario());
-    document.getElementById('comentario-correccion')?.addEventListener('input', () => this.actualizarVistaCorreo());
-    document.getElementById('confirmar-decision-correo')?.addEventListener('click', () => this.confirmarDecisionCorreo());
-    document.getElementById('btn-volver-decision-correo')?.addEventListener('click', () => this.cerrarEditorCorreo());
-    document.getElementById('form-notificacion')?.addEventListener('submit', (e) => Notificaciones.enviarManual(e));
+    document.getElementById('comentario-correccion')?.addEventListener('input', () => {
+      const campo = document.getElementById('comentario-correccion');
+      campo.setCustomValidity('');
+      campo.removeAttribute('aria-invalid');
+      Alerta.limpiar('alerta-decision');
+      this.actualizarVistaCorreo();
+    });
+    document.getElementById('correo-plantilla')?.addEventListener('change', () => this.actualizarVistaCorreo());
   },
 
-  /* ── Muestra u oculta botones según el estatus de la solicitud ── */
-  aprobar() { this.prepararCorreo('Autorizado', 'ejecutarAprobacion'); },
-  reautorizar() { this.prepararCorreo('Autorizado', 'ejecutarReautorizacion'); },
-  solicitarCorreccion() { this.prepararCorreo('Rechazado', 'ejecutarRechazo'); },
-  cancelarDeduccion() { this.prepararCorreo('Cancelado', 'ejecutarCancelacion'); },
-  aplicarDeduccion() { this.prepararCorreo('Aplicado', 'ejecutarAplicacion'); },
+  aprobar() { return this.ejecutarDecisionCorreo('Autorizado', 'ejecutarAprobacion'); },
+  reautorizar() { return this.ejecutarDecisionCorreo('Autorizado', 'ejecutarReautorizacion'); },
+  solicitarCorreccion() { return this.ejecutarDecisionCorreo('Rechazado', 'ejecutarRechazo'); },
+  cancelarDeduccion() { return this.ejecutarDecisionCorreo('Cancelado', 'ejecutarCancelacion'); },
+  aplicarDeduccion() { return this.ejecutarDecisionCorreo('Aplicado', 'ejecutarAplicacion'); },
 
-  prepararCorreo(estado, accion) {
-    if (!this._solicitudActual) return;
-    this._decisionCorreo = { estado, accion };
-    const obligatorio = estado === 'Rechazado';
-    const casilla = document.getElementById('agregar-comentario');
-    casilla.checked = obligatorio;
-    casilla.disabled = obligatorio;
-    document.getElementById('titulo-decision-correo').textContent =
-      estado === 'Aplicado' ? 'Aplicar deducción · cambio definitivo' : 'Confirmar ' + estado.toLowerCase();
-    document.getElementById('editor-decision-correo').hidden = false;
-    document.querySelector('.decision-acciones').hidden = true;
-    this.alternarComentario();
-    document.getElementById('editor-decision-correo').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  },
-
-  alternarComentario() {
-    const mostrar = document.getElementById('agregar-comentario').checked;
+  async ejecutarDecisionCorreo(estado, accion) {
+    if (!this._solicitudActual || this._decidiendo) return;
     const campo = document.getElementById('comentario-correccion');
-    document.getElementById('grupo-comentario').hidden = !mostrar;
-    document.getElementById('grupo-comentario').style.display = mostrar ? '' : 'none';
-    campo.required = this._decisionCorreo?.estado === 'Rechazado';
-    if (!mostrar) campo.value = '';
+    const comentario = campo.value.trim();
+    // Historial_Solicitudes.comentario es VARCHAR2(500); respetar también la semántica BYTE en UTF-8.
+    const excedeEspacio = new Blob([comentario]).size > 500;
+    campo.required = estado === 'Rechazado';
+    campo.setCustomValidity('');
+    campo.removeAttribute('aria-invalid');
+    document.getElementById('correo-plantilla').value = estado;
+    this.actualizarVistaCorreo();
+    if ((campo.required && !comentario) || excedeEspacio) {
+      const mensaje = excedeEspacio
+        ? 'El comentario supera el espacio disponible. Use hasta 500 caracteres simples o un texto más breve si incluye acentos o símbolos.'
+        : 'Escriba el motivo del rechazo para que el solicitante sepa qué debe corregir.';
+      campo.setCustomValidity(mensaje);
+      campo.setAttribute('aria-invalid', 'true');
+      Alerta.mostrar('alerta-decision', 'advertencia', mensaje);
+      campo.focus();
+      campo.reportValidity();
+      return;
+    }
+    this._decidiendo = true;
+    this.bloquearDecision(true);
+    try {
+      // El endpoint guarda en Oracle y el backend inicia un solo aviso automático.
+      // El navegador no llama al endpoint independiente de avisos manuales.
+      await this[accion]();
+    } finally {
+      this._decidiendo = false;
+      this.bloquearDecision(false);
+    }
+  },
+
+  bloquearDecision(ocupado) {
+    const area = document.getElementById('area-decision');
+    area.setAttribute('aria-busy', String(ocupado));
+    document.querySelectorAll('#area-decision button, #area-decision textarea, #correo-plantilla')
+      .forEach(control => { control.disabled = ocupado; });
+    document.getElementById('decision-progreso').textContent = ocupado ? 'Guardando decisión…' : '';
+  },
+
+  prepararVistaCorreo(solicitud) {
+    const estados = {
+      PENDIENTE: ['Autorizado', 'Rechazado'],
+      AUTORIZADO: ['Autorizado', 'Aplicado', 'Cancelado'],
+      CANCELADO: ['Cancelado', 'Autorizado'],
+      RECHAZADO: ['Rechazado'],
+      APLICADO: ['Aplicado'],
+    }[solicitud.estatus] || [];
+    const selector = document.getElementById('correo-plantilla');
+    selector.replaceChildren(...estados.map(estado => {
+      const opcion = document.createElement('option');
+      opcion.value = estado;
+      opcion.textContent = estado;
+      return opcion;
+    }));
+    const vista = document.getElementById('vista-previa-correo');
+    vista.hidden = estados.length === 0;
+    vista.open = false;
+    document.getElementById('selector-plantilla-correo').hidden = estados.length < 2;
+    document.getElementById('decision-definitiva').hidden = solicitud.estatus !== 'AUTORIZADO';
     this.actualizarVistaCorreo();
   },
 
-  cerrarEditorCorreo() {
-    this._decisionCorreo = null;
-    document.getElementById('editor-decision-correo').hidden = true;
-    document.querySelector('.decision-acciones').hidden = false;
-    document.getElementById('comentario-correccion').value = '';
-  },
-
-  async confirmarDecisionCorreo() {
-    const decision = this._decisionCorreo;
-    if (!decision) return;
-    const comentario = document.getElementById('comentario-correccion');
-    if (decision.estado === 'Rechazado' && !comentario.value.trim()) {
-      comentario.setCustomValidity('Indique el motivo del rechazo.');
-      comentario.reportValidity();
-      comentario.setCustomValidity('');
-      return;
-    }
-    const boton = document.getElementById('confirmar-decision-correo');
-    boton.disabled = true;
-    try {
-      await this[decision.accion]();
-    } finally {
-      boton.disabled = false;
-    }
-  },
-
   actualizarVistaCorreo() {
-    const estado = this._decisionCorreo?.estado || 'Autorizado';
+    const solicitud = this._solicitudActual;
+    if (!solicitud) return;
+    const estado = document.getElementById('correo-plantilla').value;
     const textos = {
       Autorizado: 'Tu solicitud fue aprobada.',
       Rechazado: 'Tu solicitud fue rechazada.',
       Aplicado: 'La deducción de tu solicitud fue aplicada.',
       Cancelado: 'La deducción de tu solicitud fue cancelada.',
     };
-    const comentario = document.getElementById('comentario-correccion').value.trim();
-    document.getElementById('correo-asunto').textContent =
-      'Solicitud ' + this._solicitudActual.idSolicitud;
+    const campo = document.getElementById('comentario-correccion');
+    document.getElementById('comentario-contador').textContent = campo.value.length + ' / 500';
+    const esRegistrado = estado.toUpperCase() === solicitud.estatus;
+    const movimientos = (solicitud.historial || []).map((item, indice) => ({ ...item, indice }))
+      .filter(item => item.estatus === solicitud.estatus)
+      .sort((a, b) => {
+        const fechaA = Date.parse(a.fecha);
+        const fechaB = Date.parse(b.fecha);
+        return Number.isFinite(fechaA) && Number.isFinite(fechaB)
+          ? fechaB - fechaA || b.indice - a.indice : b.indice - a.indice;
+      });
+    // Aplicado no persiste el comentario del correo; no reconstruirlo con el texto del sistema.
+    const comentario = esRegistrado
+      ? (solicitud.estatus === 'APLICADO' ? '' : movimientos[0]?.comentario || '')
+      : campo.value.trim();
+    document.getElementById('correo-preview-ayuda').textContent = esRegistrado
+      ? 'Plantilla del estado registrado. Consulte el historial para ver las observaciones guardadas.'
+      : 'Así se preparará el aviso al registrar esta decisión. El envío se inicia desde los botones de decisión.';
+    document.getElementById('correo-asunto').textContent = 'Solicitud ' + solicitud.idSolicitud;
     document.getElementById('correo-estado').textContent = estado;
-    document.getElementById('correo-texto').textContent = textos[estado];
+    document.getElementById('correo-estado-resumen').textContent = estado;
+    document.getElementById('correo-texto').textContent = textos[estado] || '';
+    const tarjeta = document.querySelector('.correo-preview-card');
+    tarjeta.classList.toggle('correo-preview-card--rechazado', estado === 'Rechazado');
     document.getElementById('correo-comentario').textContent = comentario;
     document.getElementById('correo-comentario-bloque').hidden = !comentario;
   },
@@ -1049,31 +1089,26 @@ const PanelAdmin = {
       cancelar:    document.getElementById('btn-cancelar-deduccion'),
       aplicar:     document.getElementById('btn-aplicar-deduccion'),
     };
-    const grupoComentario = document.getElementById('grupo-comentario');
     const areaDecision = document.getElementById('area-decision');
 
-    this.cerrarEditorCorreo();
+    this.prepararVistaCorreo(solicitud);
     const esPendiente  = solicitud.estatus === 'PENDIENTE';
     const esCancelado  = solicitud.estatus === 'CANCELADO';
     const esAutorizado = solicitud.estatus === 'AUTORIZADO' && solicitud.deduccion;
 
     Object.values(botones).forEach(b => { if (b) b.style.display = 'none'; });
-    if (grupoComentario) grupoComentario.style.display = 'none';
-    if (areaDecision) areaDecision.style.display = (esPendiente || esCancelado || esAutorizado) ? '' : 'none';
+    if (areaDecision) areaDecision.hidden = !(esPendiente || esCancelado || esAutorizado);
 
     if (esPendiente) {
       if (botones.aprobar)  botones.aprobar.style.display = '';
       if (botones.rechazar) botones.rechazar.style.display = '';
-
     }
     if (esCancelado) {
       if (botones.reautorizar) botones.reautorizar.style.display = '';
-
     }
     if (esAutorizado) {
       if (botones.cancelar) botones.cancelar.style.display = '';
       if (botones.aplicar)  botones.aplicar.style.display = '';
-
     }
   },
 
@@ -1091,20 +1126,14 @@ const PanelAdmin = {
      (autorizar_deduccion), solo cambia el texto mostrado en el panel.
      El comentario es opcional para estas dos operaciones. ── */
   async ejecutarAprobacion() {
-    return this._autorizarComun(
-      '¿Confirma la aprobación de esta solicitud? Se autorizará la deducción.',
-      'Solicitud aprobada correctamente.'
-    );
+    return this._autorizarComun('Solicitud aprobada correctamente.');
   },
 
   async ejecutarReautorizacion() {
-    return this._autorizarComun(
-      '¿Confirma reautorizar la deducción de esta solicitud cancelada?',
-      'Deducción reautorizada correctamente.'
-    );
+    return this._autorizarComun('Deducción reautorizada correctamente.');
   },
 
-  async _autorizarComun(mensajeConfirm, mensajeExito) {
+  async _autorizarComun(mensajeExito) {
     if (!this._solicitudActual) return;
     // El comentario es opcional al aprobar o reautorizar; solo rechazar lo exige.
     const comentario = document.getElementById('comentario-correccion')?.value?.trim() || null;
@@ -1114,7 +1143,7 @@ const PanelAdmin = {
     try {
       await Http.put(`/solicitudes/${idActual}/aprobar`, body);
       this.cerrarDetalle();
-      Alerta.mostrar('alerta-bandeja', 'exito', mensajeExito, 4000);
+      Alerta.mostrar('alerta-bandeja', 'exito', mensajeExito + ' Se inició el envío automático del aviso.', 6000);
       await this.cargarSolicitudes();
       await this.cargarEstadisticas();
     } catch (err) {
@@ -1138,7 +1167,7 @@ const PanelAdmin = {
     try {
       await Http.put(`/solicitudes/${idActual}/rechazar`, { comentario });
       this.cerrarDetalle();
-      Alerta.mostrar('alerta-bandeja', 'advertencia', 'Solicitud rechazada / devuelta para corrección.', 4000);
+      Alerta.mostrar('alerta-bandeja', 'advertencia', 'Solicitud rechazada / devuelta para corrección. Se inició el envío automático del aviso.', 6000);
       await this.cargarSolicitudes();
       await this.cargarEstadisticas();
     } catch (err) {
@@ -1154,13 +1183,12 @@ const PanelAdmin = {
     if (!this._solicitudActual || !this._solicitudActual.deduccion) return;
     const comentario = document.getElementById('comentario-correccion')?.value?.trim() || null;
 
-
     const idDeduccion = this._solicitudActual.deduccion.idDeduccion;
     Spinner.show();
     try {
       await Http.put(`/deducciones/${idDeduccion}/cancelar`, { comentario });
       this.cerrarDetalle();
-      Alerta.mostrar('alerta-bandeja', 'advertencia', 'Deducción cancelada correctamente.', 4000);
+      Alerta.mostrar('alerta-bandeja', 'advertencia', 'Deducción cancelada correctamente. Se inició el envío automático del aviso.', 6000);
       await this.cargarSolicitudes();
       await this.cargarEstadisticas();
     } catch (err) {
@@ -1175,7 +1203,6 @@ const PanelAdmin = {
   async ejecutarAplicacion() {
     if (!this._solicitudActual || !this._solicitudActual.deduccion) return;
 
-
     const idDeduccion = this._solicitudActual.deduccion.idDeduccion;
     Spinner.show();
     try {
@@ -1183,46 +1210,13 @@ const PanelAdmin = {
         comentario: document.getElementById('comentario-correccion')?.value?.trim() || null,
       });
       this.cerrarDetalle();
-      Alerta.mostrar('alerta-bandeja', 'exito', 'Deducción aplicada correctamente.', 4000);
+      Alerta.mostrar('alerta-bandeja', 'exito', 'Deducción aplicada correctamente. Se inició el envío automático del aviso.', 6000);
       await this.cargarSolicitudes();
       await this.cargarEstadisticas();
     } catch (err) {
       Alerta.mostrar('alerta-decision', 'error', err.message || 'No se pudo aplicar la deducción.');
     } finally {
       Spinner.hide();
-    }
-  },
-};
-
-/* ─────────────────────────────────────────
-   MÓDULO: ENVÍO DE NOTIFICACIONES
-   Equipo 6  (disparado desde backend;
-              aquí solo se registra manualmente si es necesario)
-───────────────────────────────────────── */
-const Notificaciones = {
-  async enviarManual(event) {
-    event.preventDefault();
-    const solicitud = PanelAdmin._solicitudActual;
-    if (!solicitud) return;
-
-    const form = event.currentTarget;
-    const mensaje = form.elements.mensaje;
-    const boton = form.querySelector('button');
-    const estado = form.querySelector('[role="status"]');
-    boton.disabled = true;
-    estado.textContent = 'Enviando aviso…';
-    try {
-      await Http.post('/notificaciones', { idSolicitud: solicitud.idSolicitud, mensaje: mensaje.value });
-      if (PanelAdmin._solicitudActual === solicitud) {
-        form.reset();
-        estado.textContent = 'Aviso enviado al servidor de correo.';
-      }
-    } catch (err) {
-      if (PanelAdmin._solicitudActual === solicitud) {
-        estado.textContent = err.payload?.mensaje || 'No se pudo enviar el aviso.';
-      }
-    } finally {
-      boton.disabled = false;
     }
   },
 };

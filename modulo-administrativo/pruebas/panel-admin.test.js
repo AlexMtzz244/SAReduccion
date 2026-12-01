@@ -98,7 +98,7 @@ async function crear(archivoHtml, op) {
         } else {
           Object.assign(headers, o.headers || {});
         }
-        const r = servidor((o.method || 'GET').toUpperCase(), url, headers, cuerpo);
+        const r = await servidor((o.method || 'GET').toUpperCase(), url, headers, cuerpo);
         const resp = {
           ok: r.status >= 200 && r.status < 300,
           status: r.status,
@@ -184,6 +184,9 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
     },
   ];
 
+  let retenerAprobacion = false;
+  let resolverAprobacion;
+  let fallarDecision = false;
   const srvAdmin = (m, u, h, c) => {
     if (u === '/api/admin/convocatorias') return { status: 200, body: { convocatorias: convs } };
     if (u.startsWith('/api/solicitudes/estadisticas')) {
@@ -197,6 +200,8 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
       return s ? { status: 200, body: s } : { status: 404, body: { error: 'No existe' } };
     }
     if (m === 'PUT' && /^\/api\/solicitudes\/\d+\/(aprobar|rechazar)$/.test(u)) {
+      if (fallarDecision) return { status: 503, body: { error: 'No fue posible registrar la decisión.' } };
+      if (retenerAprobacion && u.endsWith('/aprobar')) return new Promise(resolve => { resolverAprobacion = resolve; });
       return { status: 200, body: { ok: true } };
     }
     if (m === 'PUT' && /^\/api\/deducciones\/\d+\/(cancelar|aplicar)$/.test(u)) {
@@ -246,38 +251,154 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   ok(visibles.length === 1 && txt(visibles[0]).includes('Observaciones'), 'filtro "Sin respuesta" muestra solo preguntas vacias');
   doc.querySelector('#modal-respuestas [data-modal-cerrar="modal-respuestas"]').click();
 
-  doc.querySelector('button[data-accion="detalle"][data-id="101"]').click();
-  await espera(() => doc.getElementById('modal-detalle').classList.contains('activo'));
+  const abrirDetalle = async id => {
+    await espera(() => doc.getElementById('area-decision').getAttribute('aria-busy') !== 'true');
+    doc.querySelector(`button[data-accion="detalle"][data-id="${id}"]`).click();
+    await espera(() => doc.getElementById('modal-detalle').classList.contains('activo')
+      && txt(doc.getElementById('det-folio')) === String(id));
+  };
+  const comentar = valor => {
+    const campo = doc.getElementById('comentario-correccion');
+    campo.value = valor;
+    campo.dispatchEvent(new w.Event('input', { bubbles: true }));
+  };
+  const terminarDecision = () => espera(() => doc.getElementById('area-decision').getAttribute('aria-busy') === 'false');
+  const escrituras = () => reqs.filter(r => r.metodo === 'PUT' || r.metodo === 'POST');
+
+  await abrirDetalle(101);
+  ok(doc.querySelectorAll('#modal-detalle textarea').length === 1
+    && !doc.getElementById('agregar-comentario') && !doc.getElementById('form-notificacion')
+    && !doc.getElementById('confirmar-decision-correo'), 'un solo comentario sin editor adicional ni aviso manual');
+  ok(!doc.getElementById('area-decision').hidden && !doc.getElementById('comentario-correccion').disabled
+    && !doc.getElementById('vista-previa-correo').open, 'comentario disponible y vista previa plegada al abrir');
+  const selectorCorreo = doc.getElementById('correo-plantilla');
+  selectorCorreo.value = 'Rechazado';
+  selectorCorreo.dispatchEvent(new w.Event('change'));
+  ok(txt(doc.getElementById('correo-estado')) === 'Rechazado' && escrituras().length === 0,
+    'consultar la plantilla de rechazo no modifica el tramite ni envia correo');
   doc.getElementById('btn-rechazar').click();
-  ok(!doc.getElementById('editor-decision-correo').hidden
-    && doc.getElementById('agregar-comentario').checked
-    && doc.getElementById('agregar-comentario').disabled, 'rechazar exige comentario y muestra editor');
-  doc.getElementById('confirmar-decision-correo').click();
-  ok(!reqs.some((r) => r.url.endsWith('/rechazar')), 'no envia rechazo sin comentario');
-  doc.getElementById('comentario-correccion').value = 'Falta documento';
-  doc.getElementById('comentario-correccion').dispatchEvent(new w.Event('input', { bubbles: true }));
-  ok(txt(doc.getElementById('correo-comentario')) === 'Falta documento', 'vista previa del correo refleja el comentario');
-  doc.getElementById('confirmar-decision-correo').click();
-  await espera(() => reqs.some((r) => r.url === '/api/solicitudes/101/rechazar'));
-  const putRech = reqs.find((r) => r.url === '/api/solicitudes/101/rechazar');
-  ok(putRech.headers['X-CSRF-TOKEN'] === 'tok-adm-1' && putRech.cuerpo.comentario === 'Falta documento', 'PUT rechazar envia CSRF y comentario');
+  ok(!reqs.some(r => r.url.endsWith('/rechazar'))
+    && doc.getElementById('comentario-correccion').getAttribute('aria-invalid') === 'true',
+  'rechazar sin motivo valida el campo antes de llamar a la API');
+  comentar('  Falta documento <script>window.xssCorreo=1</script>\nAdjuntelo de nuevo.  ');
+  ok(txt(doc.getElementById('correo-comentario')).includes('<script>')
+    && !doc.querySelector('#correo-comentario script') && w.xssCorreo === undefined,
+  'la vista previa refleja el comentario como texto seguro');
+  doc.getElementById('btn-rechazar').click();
+  await terminarDecision();
+  const putRech = reqs.filter(r => r.url === '/api/solicitudes/101/rechazar');
+  ok(putRech.length === 1 && putRech[0].headers['X-CSRF-TOKEN'] === 'tok-adm-1'
+    && putRech[0].cuerpo.comentario === 'Falta documento <script>window.xssCorreo=1</script>\nAdjuntelo de nuevo.',
+  'un clic rechaza con CSRF y el comentario completo, sin confirmacion extra');
 
-  doc.querySelector('button[data-accion="detalle"][data-id="102"]').click();
-  await espera(() => doc.getElementById('modal-detalle').classList.contains('activo'));
+  await abrirDetalle(101);
+  retenerAprobacion = true;
+  doc.getElementById('btn-aprobar').click();
+  doc.getElementById('btn-aprobar').click();
+  doc.getElementById('btn-rechazar').click();
+  await espera(() => typeof resolverAprobacion === 'function');
+  ok(reqs.filter(r => r.url === '/api/solicitudes/101/aprobar').length === 1
+    && doc.getElementById('btn-aprobar').disabled && doc.getElementById('btn-rechazar').disabled
+    && doc.getElementById('comentario-correccion').disabled,
+  'doble clic y acciones cruzadas quedan bloqueados mientras se guarda');
+  resolverAprobacion({ status: 200, body: { ok: true } });
+  retenerAprobacion = false;
+  await terminarDecision();
+  const sinComentario = reqs.find(r => r.url === '/api/solicitudes/101/aprobar');
+  ok(sinComentario.cuerpo.comentario === null && sinComentario.headers['X-CSRF-TOKEN'] === 'tok-adm-1',
+    'aceptar sin comentario envia null y mantiene CSRF');
+  ok(txt(doc.getElementById('alerta-bandeja')).includes('envío automático'),
+    'confirma la decision y el inicio del aviso sin asegurar su entrega final');
+
+  await abrirDetalle(101);
+  comentar('  Documentacion revisada  ');
+  doc.getElementById('btn-aprobar').click();
+  await terminarDecision();
+  const aceptaciones = reqs.filter(r => r.url === '/api/solicitudes/101/aprobar');
+  ok(aceptaciones.length === 2 && aceptaciones[1].cuerpo.comentario === 'Documentacion revisada',
+    'aceptar con comentario usa el mismo campo y el endpoint automatico');
+
+  await abrirDetalle(101);
+  comentar('Comentario que debe conservarse');
+  fallarDecision = true;
+  doc.getElementById('btn-aprobar').click();
+  await terminarDecision();
+  ok(doc.getElementById('modal-detalle').classList.contains('activo')
+    && doc.getElementById('comentario-correccion').value === 'Comentario que debe conservarse'
+    && !doc.getElementById('btn-aprobar').disabled && !doc.getElementById('comentario-correccion').disabled
+    && txt(doc.getElementById('alerta-decision')).includes('No fue posible'),
+  'un fallo de guardado conserva el comentario, muestra el error y permite reintentar');
+  fallarDecision = false;
+  comentar('x'.repeat(501));
+  const antesDelLimite = escrituras().length;
+  doc.getElementById('btn-aprobar').click();
+  ok(escrituras().length === antesDelLimite && txt(doc.getElementById('alerta-decision')).includes('500'),
+    'un comentario demasiado largo se rechaza antes de modificar Oracle');
+  comentar('á'.repeat(251));
+  doc.getElementById('btn-aprobar').click();
+  ok(escrituras().length === antesDelLimite
+    && doc.getElementById('comentario-correccion').value === 'á'.repeat(251)
+    && txt(doc.getElementById('alerta-decision')).includes('acentos'),
+    'el limite respeta el almacenamiento UTF-8 de Oracle y conserva el texto con acentos');
+  doc.querySelector('#modal-detalle [data-cerrar-detalle]').click();
+
+  const primerCaso = solicitudesBase[0];
+  primerCaso.estatus = 'RECHAZADO';
+  primerCaso.historial = [
+    { estatus: 'RECHAZADO', fecha: '2026-11-20T10:00:00', comentario: 'Motivo vigente <b>sin HTML</b>' },
+    { estatus: 'RECHAZADO', fecha: '2026-11-18T10:00:00', comentario: 'Motivo anterior' },
+  ];
+  const antesDeConsultar = escrituras().length;
+  await abrirDetalle(101);
+  ok(doc.getElementById('area-decision').hidden && !doc.getElementById('vista-previa-correo').hidden
+    && txt(doc.getElementById('correo-estado')) === 'Rechazado'
+    && txt(doc.getElementById('correo-texto')) === 'Tu solicitud fue rechazada.',
+  'una solicitud ya rechazada conserva su plantilla sin habilitar decisiones invalidas');
+  ok(txt(doc.getElementById('correo-comentario')) === 'Motivo vigente <b>sin HTML</b>'
+    && !doc.querySelector('#correo-comentario b') && escrituras().length === antesDeConsultar,
+  'la plantilla recupera el ultimo motivo del historial de forma segura y sin reenviarlo');
+  doc.querySelector('#modal-detalle [data-cerrar-detalle]').click();
+  primerCaso.estatus = 'APLICADO';
+  primerCaso.historial = [{ estatus: 'APLICADO', fecha: '2026-11-20T10:00:00', comentario: 'Deduccion aplicada' }];
+  await abrirDetalle(101);
+  ok(doc.getElementById('area-decision').hidden && txt(doc.getElementById('correo-estado')) === 'Aplicado'
+    && doc.getElementById('correo-comentario-bloque').hidden && escrituras().length === antesDeConsultar,
+  'consultar Aplicado muestra la plantilla sin inventar un comentario de correo ni reenviar');
+  doc.querySelector('#modal-detalle [data-cerrar-detalle]').click();
+  primerCaso.estatus = 'PENDIENTE';
+
+  await abrirDetalle(102);
+  ok(doc.getElementById('comentario-correccion').value === ''
+    && txt(doc.getElementById('comentario-contador')) === '0 / 500'
+    && txt(doc.getElementById('correo-comentario')) === 'OK',
+  'al cambiar de solicitud no arrastra el comentario y muestra su propio historial');
+  selectorCorreo.value = 'Cancelado';
+  selectorCorreo.dispatchEvent(new w.Event('change'));
+  ok(txt(doc.getElementById('correo-texto')) === 'La deducción de tu solicitud fue cancelada.'
+    && doc.getElementById('correo-comentario-bloque').hidden, 'cancelacion tiene plantilla propia sin comentario obligatorio');
+  comentar('Aplicada hoy');
   doc.getElementById('btn-aplicar-deduccion').click();
-  doc.getElementById('agregar-comentario').click();
-  doc.getElementById('comentario-correccion').value = 'Aplicada hoy';
-  doc.getElementById('confirmar-decision-correo').click();
-  await espera(() => reqs.some((r) => r.url === '/api/deducciones/55/aplicar'));
-  const putAp = reqs.find((r) => r.url === '/api/deducciones/55/aplicar');
-  ok(putAp.cuerpo.comentario === 'Aplicada hoy' && putAp.headers['X-CSRF-TOKEN'] === 'tok-adm-1', 'PUT aplicar envia comentario opcional y CSRF');
-
-  doc.querySelector('button[data-accion="detalle"][data-id="101"]').click();
-  await espera(() => doc.getElementById('modal-detalle').classList.contains('activo'));
-  doc.getElementById('mensaje-notificacion').value = 'Aviso de prueba';
-  doc.getElementById('form-notificacion').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
-  await espera(() => txt(doc.querySelector('#form-notificacion [role="status"]')).includes('no tiene un correo disponible'));
-  ok(true, 'aviso manual muestra error 422 cuando no hay correo');
+  await terminarDecision();
+  const putAp = reqs.find(r => r.url === '/api/deducciones/55/aplicar');
+  ok(putAp.cuerpo.comentario === 'Aplicada hoy' && putAp.headers['X-CSRF-TOKEN'] === 'tok-adm-1',
+    'un clic aplica y envia el comentario opcional por el endpoint de deducciones');
+  await abrirDetalle(102);
+  doc.getElementById('btn-aplicar-deduccion').click();
+  await terminarDecision();
+  ok(reqs.filter(r => r.url === '/api/deducciones/55/aplicar').pop().cuerpo.comentario === null,
+    'aplicar sin comentario utiliza la plantilla sin un bloque vacio');
+  await abrirDetalle(102);
+  doc.getElementById('btn-cancelar-deduccion').click();
+  await terminarDecision();
+  ok(reqs.find(r => r.url === '/api/deducciones/55/cancelar').cuerpo.comentario === null,
+    'cancelar tambien se ejecuta directamente y admite comentario vacio');
+  await abrirDetalle(103);
+  doc.getElementById('btn-reautorizar').click();
+  await terminarDecision();
+  ok(reqs.filter(r => r.url === '/api/solicitudes/103/aprobar').length === 1,
+    'reautorizar usa el mismo flujo directo de aprobacion');
+  ok(!reqs.some(r => r.metodo === 'POST' && r.url === '/api/notificaciones'),
+    'ninguna decision dispara un segundo correo mediante el endpoint manual');
   ok(t.errores.length === 0, 'panel admin sin errores JS');
 
   console.log('\n[2] Convocatorias admin (listado, filtros y edicion en <dialog>)');

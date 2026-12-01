@@ -111,22 +111,25 @@ document.addEventListener('DOMContentLoaded', () => {
 - **Oracle existente:** el procedimiento nuevo y los conteos de elegibilidad están en [`../docker/init-db/05-crear-paquetes-permisos.sql`](../docker/init-db/05-crear-paquetes-permisos.sql). Como `init-db.sh` solo inicializa volúmenes vacíos, una base ya inicializada debe recompilar el paquete `PKG_ADMINISTRADOR` aplicando ese script como `SA_REDUCCION`; no hace falta borrar el volumen ni los datos.
 - **Modal de detalle:** se abre con `Modal.abrir('modal-detalle')` y se cierra con `Modal.cerrar('modal-detalle')`.
 - **Estadísticas y filtros:** las tarjetas se cargan en `PanelAdmin.cargarEstadisticas()` y el combo de estatus (`#filtro-estatus`: Todas, Pendientes, Autorizadas, Rechazadas, Canceladas, Aplicadas, Retiradas) filtra mediante `PanelAdmin.cargarSolicitudes()`, combinado con el combo de convocatoria y el buscador.
-- **Decisiones y montos:** el comentario es **obligatorio solo al rechazar** y opcional al aprobar, reautorizar o cancelar. El monto base se elige automáticamente por perfil (inscripción para aspirantes, reinscripción para estudiantes; el de ID más alto si hay varios).
+- **Decisiones y montos:** el comentario es **obligatorio solo al rechazar** y opcional al aceptar, reautorizar, aplicar o cancelar. El monto base se elige automáticamente por perfil (inscripción para aspirantes, reinscripción para estudiantes; el de ID más alto si hay varios).
 - **Respuestas del formulario:** el modal de respuestas lleva el título `Respuestas al formulario` en el encabezado azul; debajo muestra folio, solicitante, tipo de solicitud, estatus y un resumen (`X de Y preguntas respondidas`) con aviso si hay obligatorias sin responder; filtros `Todas`, `Obligatorias` y `Sin respuesta`; y las preguntas numeradas en orden, en dos columnas (una sola en pantallas angostas), cada una con etiquetas de obligatoriedad y tipo (`Abierta`, `Opción única`, `Mixta`). La opción elegida se resalta, la especificación de las mixtas aparece aparte y las respuestas vacías se marcan como `Sin respuesta` (opcional) o `Falta respuesta obligatoria`.
-- **Notificaciones por correo:** al elegir una acción se muestra la vista previa de la plantilla (`src/main/resources/mail/aviso-tramite.html`) antes de confirmar, y también existe envío manual mediante `POST /api/notificaciones`. Los avisos automáticos son asíncronos y un fallo SMTP no revierte la decisión en Oracle. Para configuración SMTP (Brevo), cobertura y pruebas (`NotificacionServiceTest`, `NotificacionControllerTest`), consulta [`../NOTIFICACIONES.md`](../NOTIFICACIONES.md) y [`../PRUEBAS.md`](../PRUEBAS.md).
+- **Notificaciones por correo:** un único campo de comentario sirve para todas las decisiones. El botón de la acción guarda e inicia el aviso automático; el modal bloquea las acciones durante el guardado y conserva el texto si este falla. La vista previa desplegable utiliza el contenido de la plantilla (`src/main/resources/mail/aviso-tramite.html`); también permite consultar un rechazo ya registrado. Los avisos son asíncronos y un fallo SMTP no revierte la decisión en Oracle. `POST /api/notificaciones` se mantiene como API de compatibilidad, sin formulario manual en el modal. Para configuración Brevo, cobertura y pruebas, consulta [`../NOTIFICACIONES.md`](../NOTIFICACIONES.md) y [`../PRUEBAS.md`](../PRUEBAS.md).
 - **Logs técnicos y pruebas:** `SolicitudAdminService` registra con el estándar común (`SEGURIDAD.md` §6) las revisiones (`SOLICITUD_REVISADA`), decisiones y cambios de estado (`SOLICITUD_APROBADA`, `SOLICITUD_REAUTORIZADA`, `SOLICITUD_RECHAZADA`, `DEDUCCION_CANCELADA`, `DEDUCCION_APLICADA`), los rechazos de reglas de negocio y Oracle esperado (`OPERACION_RECHAZADA`, `ORACLE_RECHAZO`). `SolicitudAdminController` registra los accesos denegados (`ACCESO_ADMIN_DENEGADO`). Los fallos técnicos inesperados se propagan para que `GlobalExceptionHandler` los registre una sola vez con traza. Solo se registran identificadores necesarios y el administrador enmascarado, nunca comentarios, respuestas ni datos personales. Las operaciones autorizadas y no autorizadas se prueban en `SolicitudAdminControllerTest`.
 ## Decisiones y plantillas de correo del equipo 6
 
-1. Abre el detalle de una solicitud y elige la acción administrativa.
-2. Revisa la plantilla que el panel selecciona automáticamente.
-3. Activa **Agregar comentario** si necesitas una observación. Al rechazar,
-   el comentario es obligatorio.
-4. Pulsa **Confirmar y enviar** para ejecutar la decisión o **Volver** para
-   regresar a las acciones.
+1. Abre el detalle de la solicitud.
+2. Escribe una observación en **Comentario para el solicitante** si corresponde
+   (hasta 500 caracteres simples, con validación del espacio UTF-8 de Oracle; obligatorio al rechazar).
+3. Opcionalmente despliega **Vista previa del correo**. El selector permite
+   consultar las plantillas y no modifica el estado.
+4. Pulsa **Aceptar solicitud**, **Rechazar solicitud** o la acción disponible.
+   Ese botón registra la decisión e inicia el envío automático, sin otro paso.
 
-El aviso utiliza el correo del aspirante asociado a la solicitud. El éxito de
-la decisión confirma el cambio en Oracle. El diagnóstico de envío se consulta
-en los registros SMTP y la recepción se verifica en el buzón.
+El aviso utiliza el correo del aspirante o estudiante asociado a la solicitud.
+Una solicitud ya rechazada permite consultar su plantilla y último motivo desde
+la misma vista previa. La consulta no envía un nuevo mensaje.
+El éxito de la decisión confirma el cambio en Oracle; los registros SMTP y el
+buzón de destino permiten verificar el envío y la recepción respectivamente.
 
 La plantilla HTML está en
 [src/main/resources/mail/aviso-tramite.html](../src/main/resources/mail/aviso-tramite.html).

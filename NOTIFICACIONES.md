@@ -22,14 +22,17 @@ desde el entorno del contenedor.
 
 ## Flujo y cobertura
 
-1. El administrador abre el detalle de una solicitud y elige una acción.
-2. El panel selecciona la plantilla correspondiente y muestra su vista previa.
-3. **Agregar comentario** permite incluir una observación en el correo.
-   El motivo del rechazo es obligatorio.
-4. **Confirmar y enviar** registra la decisión e inicia el intento de envío.
-   **Volver** permite regresar a las acciones.
+1. El administrador abre el detalle de una solicitud.
+2. Si necesita una observación, la escribe en el único campo **Comentario para
+   el solicitante** (hasta 500 caracteres simples; acentos y símbolos pueden ocupar más espacio). Es obligatorio solo al rechazar.
+3. Puede desplegar **Vista previa del correo** y elegir una plantilla para
+   consultarla. Cambiar esta selección no guarda decisiones ni envía mensajes.
+4. Pulsa **Aceptar solicitud**, **Rechazar solicitud** o la acción disponible
+   para el estado actual. Ese mismo botón guarda la decisión e inicia el aviso;
+   no hay un segundo botón de confirmación ni un envío manual en el modal.
 5. Oracle confirma la operación. El backend consulta el destinatario y entrega
-   el aviso al servidor SMTP.
+   el aviso al servidor SMTP. Los botones se bloquean mientras se guarda para
+   evitar solicitudes simultáneas; si falla el guardado, el comentario se conserva.
 
 | Acción | Resultado comunicado | Comentario |
 | --- | --- | --- |
@@ -38,16 +41,28 @@ desde el entorno del contenedor.
 | Aplicar deducción | Aplicado | Opcional |
 | Cancelar deducción | Cancelado | Opcional |
 
+El panel limita también el tamaño UTF-8 a 500 bytes porque la columna actual
+`Historial_Solicitudes.comentario` es `VARCHAR2(500)` y puede usar semántica BYTE.
+Si un texto con acentos o símbolos excede ese espacio, solicita acortarlo antes
+de llamar a la API. No requiere una migración de la base de datos.
+
 La plantilla incluye el número de solicitud, el resultado, el mensaje del evento
 y el comentario cuando existe. El envío contiene HTML y una alternativa de texto
-simple. La vista previa se actualiza antes de confirmar la acción.
+simple. La vista previa se actualiza al escribir y al elegir una plantilla.
+También está disponible al consultar solicitudes ya rechazadas: recupera el
+último motivo guardado en el historial, sin reenviar el aviso. Es una referencia
+de la plantilla, no una constancia de entrega ni una copia archivada del correo.
+Para Aplicado, el comentario opcional enviado no se puede reconstruir desde el
+historial mientras Oracle no lo persista.
 
-El destinatario se obtiene de `Aspirantes`, relacionando ficha, periodo y año con
-la solicitud. La cobertura actual corresponde a aspirantes. El correo institucional
-de estudiantes requiere acordar e integrar su fuente de datos.
+El procedimiento `SP_OBTENER_DATOS_NOTIFICACION` obtiene el destinatario de
+`Aspirantes.correo` (ficha, periodo y año) o de `Estudiantes.correo` (número de
+control), según la solicitud. Ambos perfiles necesitan un correo válido cargado
+en la base de datos.
 
-El formulario **Aviso por correo** permite enviar un mensaje manual independiente
-de las decisiones administrativas.
+El endpoint administrativo `POST /api/notificaciones` se conserva por
+compatibilidad para integraciones existentes. El modal de decisiones no lo llama:
+el backend genera el correo automáticamente desde la operación de negocio.
 
 La aceptación por SMTP indica que el servidor recibió el mensaje para su envío.
 La entrega final se verifica en el buzón de destino. El éxito de una decisión
@@ -293,18 +308,21 @@ completo requiere la prueba conjunta del proyecto integrado.
 
 ## Comprobación de los envíos
 
-Usa registros ficticios de aspirantes y buzones del equipo autorizados para la
+Usa registros ficticios de aspirantes o estudiantes y buzones del equipo autorizados para la
 prueba. Elige solicitudes con estados compatibles con cada acción.
 
 | Prueba | Resultado esperado |
 | --- | --- |
 | Aprobar o reautorizar sin comentario | Estado Autorizado y correo con plantilla, sin bloque de comentario. |
 | Aprobar o reautorizar con comentario | El texto aparece en el correo y el estado queda guardado. |
-| Rechazar sin motivo | El panel exige el comentario antes de confirmar. |
+| Rechazar sin motivo | El botón no ejecuta la decisión y el panel exige el motivo. |
 | Rechazar con motivo | Estado Rechazado y correo que incluye el motivo. |
 | Aplicar una deducción autorizada | Solicitud y deducción Aplicado y correo correspondiente. |
 | Cancelar una deducción autorizada | Estado Cancelado y aviso de cancelación. |
-| Envío manual | El mensaje escrito aparece en el buzón del destinatario esperado. |
+| Consulta de Rechazado | Vista previa con motivo guardado, sin otro campo de texto ni reenvío. |
+| Doble clic durante el guardado | Solo se realiza una petición de decisión. |
+| Error al guardar | El comentario permanece y se habilita el reintento. |
+| Envío manual por API (compatibilidad) | El mensaje aparece en el buzón del destinatario esperado. |
 | Fallo SMTP después del arranque | La decisión se conserva y el backend registra el fallo del aviso. |
 
 Para probar la tolerancia a fallos, usa el entorno de pruebas después de arrancar
@@ -393,7 +411,7 @@ de despliegue. Estos son los casos que debe revisar el encargado.
 | El backend falla al arrancar con `smtp-production` | Revisar el error de configuración y los campos obligatorios. |
 | La comprobación SMTP falla | Revisar DNS, puerto, salida de red, credenciales, certificado y modalidad TLS. |
 | STARTTLS y TLS implícito están activos juntos | Elegir el modo indicado por el proveedor. |
-| El envío manual devuelve 422 | Revisar la solicitud y su relación con `Aspirantes`, incluyendo periodo, año y correo. |
+| El envío manual devuelve 422 | Revisar la solicitud y su relación con `Aspirantes` (periodo y año) o `Estudiantes`, incluyendo el correo. |
 | El envío manual devuelve 503 | Revisar configuración de envío y respuesta del servidor SMTP. |
 | SMTP acepta el mensaje y el buzón no lo muestra | Revisar remitente autorizado, destinatario, carpeta de correo no deseado y diagnóstico del proveedor. |
 | Oracle reporta un procedimiento inexistente | Verificar la versión consolidada de `PKG_ADMINISTRADOR` y los permisos de la cuenta técnica. |
@@ -411,7 +429,7 @@ petición cuando esté disponible.
 - Comprobar la entrega Brevo desde el contenedor Azure definitivo.
 - Verificar Oracle 12c, sesión, permisos y CSRF en el despliegue conjunto antes
   de promover a `main`.
-- Acordar e integrar la fuente de correo institucional de estudiantes.
+- Verificar que los correos de aspirantes y estudiantes del entorno definitivo estén poblados y sean válidos.
 - El comentario de Aplicado se incluye en el correo. Su guardado en el historial
   Oracle requiere ampliar la operación correspondiente.
 - El servicio conserva la decisión cuando falla el envío. Los reintentos

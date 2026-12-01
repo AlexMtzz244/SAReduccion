@@ -259,28 +259,33 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
     },
   });
   ({ doc, w, reqs } = t);
-  await espera(() => doc.querySelectorAll('.solicitud-card').length === 3);
-  ok(txt(doc.getElementById('nombre-usuario-nav')) === 'Sofia', 'navbar muestra nombre del estudiante');
+  await espera(() => doc.querySelectorAll('#lista-solicitudes tbody tr').length === 3);
+  ok(txt(doc.getElementById('perfil-nombre')) === 'Sofia Lopez Hernandez', 'informacion personal muestra nombre del estudiante');
   ok(txt(doc.getElementById('perfil-datos')).includes('21281181')
     && txt(doc.getElementById('perfil-datos')).includes('Sistemas'), 'modal de perfil muestra datos del estudiante');
   ok(doc.querySelector('#lista-convocatorias a[href*="convocatoria=900002"]') !== null, 'convocatoria libre ofrece Iniciar solicitud');
-  ok(txt(doc.getElementById('lista-convocatorias')).includes('Solo se permite una solicitud por convocatoria'), 'convocatoria existente bloquea nuevo inicio');
+  ok(txt(doc.getElementById('lista-convocatorias')).includes('Ya tiene la solicitud con folio 10'), 'convocatoria existente bloquea nuevo inicio');
 
-  const cardAut = doc.getElementById('solicitud-11');
-  ok(cardAut.querySelector('[data-retirar]') === null && txt(cardAut).includes('$950.00'), 'AUTORIZADO muestra deduccion y no ofrece retirar');
-  ok(cardAut.querySelector('img[src="x"]') === null && w.xssPanel === undefined && txt(cardAut).includes('<img src=x'), 'XSS en comentario administrativo escapado');
-  const cardAp = doc.getElementById('solicitud-12');
-  ok(cardAp.querySelector('a.btn-editar') === null && txt(cardAp).includes('trámite concluyó'), 'APLICADO no ofrece botones de edicion ni retiro');
+  const filaSolicitud = (id) => doc.querySelector(`#lista-solicitudes [data-ver-solicitud="${id}"]`).closest('tr');
+  const filaAut = filaSolicitud(11);
+  filaAut.querySelector('[data-ver-solicitud]').click();
+  const detalleAut = doc.getElementById('detalle-contenido');
+  ok(filaAut.querySelector('[data-retirar]') === null && txt(detalleAut).includes('$950.00'), 'AUTORIZADO muestra deduccion en Ver y no ofrece retirar');
+  ok(detalleAut.querySelector('img[src="x"]') === null && w.xssPanel === undefined
+    && txt(detalleAut).includes('<img src=x') && txt(filaAut).includes('<img src=x'), 'XSS en comentario administrativo escapado en tabla y detalle');
+  const filaAp = filaSolicitud(12);
+  ok(filaAp.querySelector('a[href*="reenviar="], [data-retirar]') === null
+    && txt(filaAp).includes('Trámite concluido'), 'APLICADO no ofrece botones de edicion ni retiro');
 
-  const btnRetirar = doc.querySelector('#solicitud-10 [data-retirar="10"]');
+  const btnRetirar = filaSolicitud(10).querySelector('[data-retirar="10"]');
   ok(btnRetirar !== null, 'PENDIENTE ofrece boton Retirar solicitud');
   btnRetirar.click();
   ok(doc.getElementById('modal-retirar').classList.contains('activo') && txt(doc.getElementById('retiro-folio')) === '10', 'abre modal de confirmacion de retiro');
   doc.getElementById('btn-confirmar-retiro').click();
-  await espera(() => doc.querySelector('#solicitud-10 a.btn-editar') !== null);
+  await espera(() => filaSolicitud(10).querySelector('a[href*="reenviar="]') !== null);
   const putRetiro = reqs.find((r) => r.metodo === 'PUT' && r.url === '/api/solicitante/solicitudes/10/retirar');
   ok(putRetiro && putRetiro.headers['X-CSRF-TOKEN'] === 'tok-sol-1', 'retiro envia PUT con CSRF y recarga');
-  ok(doc.querySelector('#solicitud-10 a.btn-editar').getAttribute('href').includes('formulario.html?modo=reenvio&solicitud=10'), 'tras retirar habilita Corregir y reenviar');
+  ok(filaSolicitud(10).querySelector('a[href*="reenviar="]').getAttribute('href').includes('formulario.html?reenviar=10'), 'tras retirar habilita Corregir y reenviar');
   ok(t.errores.length === 0, 'panel estudiante sin errores JS');
   if (t.errores.length) console.log('    detalle errores:', t.errores);
 
@@ -309,11 +314,11 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
     }],
   });
   ({ doc, reqs } = t);
-  await espera(() => doc.querySelectorAll('.solicitud-card').length === 1);
+  await espera(() => doc.querySelectorAll('#lista-solicitudes tbody tr').length === 1);
   ok(txt(doc.getElementById('perfil-datos')).includes('F2026B004')
     && txt(doc.getElementById('perfil-datos')).includes('Enero-Junio 2026')
     && !txt(doc.getElementById('perfil-datos')).includes('CURP'), 'perfil aspirante muestra ficha y periodo sin CURP');
-  ok(doc.querySelector('#solicitud-25 a.btn-editar').getAttribute('href').includes('modo=reenvio&solicitud=25'), 'RECHAZADO ofrece Corregir y reenviar');
+  ok(doc.querySelector('#lista-solicitudes a[href*="reenviar="]').getAttribute('href').includes('reenviar=25'), 'RECHAZADO ofrece Corregir y reenviar');
 
   t = await crear('panel-estatus.html', {
     sesion: { authenticated: false, csrfToken: 'x' },
