@@ -288,6 +288,27 @@ public class ConvocatoriaGestionService {
         }
     }
 
+    /**
+     * Consulta el historial de cambios de montos oficiales (Equipo 4).
+     * Valida que haya un administrador y que el id de la convocatoria sea
+     * mayor a 0; luego llama al repositorio y, si Oracle responde con error,
+     * lo convierte en un mensaje entendible con traducirErrorOracle.
+     */
+    public List< Map< String, Object > > listarHistorialMontos(
+            String idAdministrador, Long idConvocatoria) {
+        if (idAdministrador == null || idAdministrador.trim().isEmpty()) {
+            throw new ReglaNegocioException("No se proporciono un administrador valido.");
+        }
+        if (idConvocatoria == null || idConvocatoria <= 0) {
+            throw new ReglaNegocioException("Debe seleccionar una convocatoria valida.");
+        }
+        try {
+            return repository.listarHistorialMontos(idAdministrador, idConvocatoria);
+        } catch (DataAccessException exception) {
+            throw traducirErrorOracle(exception, "listar_historial_montos");
+        }
+    }
+
     private void validarMonto(BigDecimal monto, String tipo, String operacion) {
         if (monto == null
                 || monto.signum() < 0

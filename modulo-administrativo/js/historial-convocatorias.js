@@ -1,4 +1,3 @@
-
 'use strict';
 
 /* Etiquetas de las cuatro fechas, en el orden de la convocatoria */
@@ -9,11 +8,13 @@ const CAMPOS_FECHA = [
   { clave: 'aplicacion',   nombre: 'Límite de aplicación',   anterior: 'aplicacionAnterior',   nuevo: 'aplicacionNueva' },
 ];
 
+/* Bloque: Objeto/módulo PERIODOS - agrupa estado y funciones del componente. */
 const PERIODOS = { 1: 'Agosto-Diciembre', 2: 'Enero-Junio' };
 
 /* ─────────────────────────────────────────
    UTILIDADES DE FECHA
 ───────────────────────────────────────── */
+/* Bloque: Objeto/módulo Fecha - agrupa estado y funciones del componente. */
 const Fecha = {
   /* 'YYYY-MM-DD' o 'YYYY-MM-DDTHH:mm:ss' → Date local (sin desfase de zona) */
   parse(valor) {
@@ -24,19 +25,25 @@ const Fecha = {
     if (!a || !m || !d) return null;
     return new Date(a, m - 1, d, hh || 0, mm || 0, ss || 0);
   },
+  // Bloque: Método/función corta - ejecuta una operación específica del módulo.
   corta(valor) {
     const d = this.parse(valor);
     if (!d) return '—';
-    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    return d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' });
   },
+  // Bloque: Método/función larga - ejecuta una operación específica del módulo.
   larga(valor) {
-    return this.corta(valor);
+    const d = this.parse(valor);
+    if (!d) return '—';
+    return d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
   },
+  // Bloque: Método/función conHora - ejecuta una operación específica del módulo.
   conHora(valor) {
     const d = this.parse(valor);
     if (!d) return '—';
     return `${this.corta(valor)}, ${d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`;
   },
+  // Bloque: Método/función difDias - ejecuta una operación específica del módulo.
   difDias(anterior, nuevo) {
     const previo = this.parse(anterior);
     const posterior = this.parse(nuevo);
@@ -44,6 +51,7 @@ const Fecha = {
     const ms = posterior - previo;
     return Math.round(ms / 86400000);
   },
+  // Bloque: Método/función soloDia - ejecuta una operación específica del módulo.
   soloDia(valor) {
     return String(valor || '').slice(0, 10);
   },
@@ -52,11 +60,14 @@ const Fecha = {
 /* ─────────────────────────────────────────
    MÓDULO PRINCIPAL
 ───────────────────────────────────────── */
+/* Bloque: Objeto/módulo HistorialConvocatorias - agrupa estado y funciones del componente. */
 const HistorialConvocatorias = {
   convocatorias: [],
   registros: [],
+  registrosMontos: [],
   seleccionada: null,
 
+  // Bloque: Método/función init - ejecuta una operación específica del módulo.
   async init() {
     if (!await AuthSession.requireRole('ADMIN', 'login.html', '/solicitante/login.html')) return;
     AuthSession.bindLogout('login.html', 'alerta-historial');
@@ -64,27 +75,24 @@ const HistorialConvocatorias = {
     await this.cargarConvocatorias();
   },
 
+  // Bloque: Método/función enlazarEventos - ejecuta una operación específica del módulo.
   enlazarEventos() {
     document.getElementById('filtro-convocatoria')
       .addEventListener('change', (e) => this.cargarHistorial(Number(e.target.value)));
     ['filtro-administrador', 'filtro-campo', 'filtro-desde', 'filtro-hasta'].forEach((id) => {
-      document.getElementById(id).addEventListener('change', () => this.renderTabla());
+      document.getElementById(id).addEventListener('change', () => {
+        this.renderTabla();
+        this.renderTablaMontos();
+      });
     });
     document.getElementById('btn-limpiar-filtros').addEventListener('click', () => this.limpiarFiltros());
-    document.querySelector('#tabla-historial tbody').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-historial-id]');
-      if (!btn) return;
-      this.verDetalle(Number(btn.dataset.historialId));
-    });
     document.getElementById('modal-cambio').addEventListener('click', (e) => {
       if (e.target.id === 'modal-cambio') this.cerrarDetalle();
-    });
-    document.querySelectorAll('[data-cerrar-detalle]').forEach((btn) => {
-      btn.addEventListener('click', () => this.cerrarDetalle());
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.cerrarDetalle(); });
   },
 
+  // Bloque: Método/función cargarConvocatorias - ejecuta una operación específica del módulo.
   async cargarConvocatorias() {
     const select = document.getElementById('filtro-convocatoria');
     try {
@@ -100,6 +108,7 @@ const HistorialConvocatorias = {
         select.add(new Option('Sin convocatorias', ''));
         this.renderResumen();
         this.renderTabla();
+        this.renderTablaMontos();
       }
     } catch (err) {
       this.alerta('error', err.message || 'No se pudieron cargar las convocatorias.');
@@ -108,27 +117,37 @@ const HistorialConvocatorias = {
     }
   },
 
+  // Bloque: Método/función cargarHistorial - ejecuta una operación específica del módulo.
   async cargarHistorial(idConvocatoria) {
     const id = Number(idConvocatoria);
     this.seleccionada = this.convocatorias.find(c => Number(c.idConvocatoria) === id) || null;
     const version = this.versionCarga = (this.versionCarga || 0) + 1;
     this.spinner(true);
     this.registros = [];
+    this.registrosMontos = [];
     this.alerta('', '');
     try {
       if (!this.seleccionada) throw new Error('Seleccione una convocatoria válida.');
-      const datos = await Http.get(`/admin/convocatorias/${id}/historial`);
+      const [datosFechas, datosMontos] = await Promise.all([
+        Http.get(`/admin/convocatorias/${id}/historial`),
+        Http.get(`/admin/convocatorias/${id}/historial-montos`),
+      ]);
       if (version !== this.versionCarga) return;
-      if (!Array.isArray(datos)) throw new Error('El historial recibido no tiene el formato esperado.');
-      this.registros = datos;
+      if (!Array.isArray(datosFechas) || !Array.isArray(datosMontos)) {
+        throw new Error('El historial recibido no tiene el formato esperado.');
+      }
+      this.registros = datosFechas;
+      this.registrosMontos = datosMontos;
       this.llenarAdministradores();
       this.renderResumen();
       this.renderTabla();
+      this.renderTablaMontos();
     } catch (err) {
       if (version !== this.versionCarga) return;
       this.llenarAdministradores();
       this.renderResumen();
       this.renderTabla();
+      this.renderTablaMontos();
       this.alerta('error', err.message || 'No se pudo cargar el historial.');
     } finally {
       if (version === this.versionCarga) this.spinner(false);
@@ -140,10 +159,12 @@ const HistorialConvocatorias = {
     return `${c.idConvocatoria} · ${PERIODOS[c.periodo] || 'Periodo ' + c.periodo} ${c.anio} · ${this.estadoTexto(c.estado)}`;
   },
 
+  // Bloque: Método/función estadoTexto - ejecuta una operación específica del módulo.
   estadoTexto(estado) {
     return ({ ACTIVA: 'Activa', PROXIMA: 'Próxima', CERRADA: 'Cerrada', SIN_DEFINIR: 'Sin definir' })[estado] || 'Sin definir';
   },
 
+  // Bloque: Método/función escapar - ejecuta una operación específica del módulo.
   escapar(valor) {
     return String(valor ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   },
@@ -155,7 +176,11 @@ const HistorialConvocatorias = {
   llenarAdministradores() {
     const select = document.getElementById('filtro-administrador');
     const admins = new Map();
-    this.registros.forEach((r) => admins.set(r.idAdministrador, r.administradorNombre || ''));
+    [...this.registros, ...this.registrosMontos].forEach((r) => {
+      if (!admins.has(r.idAdministrador) || r.administradorNombre) {
+        admins.set(r.idAdministrador, r.administradorNombre || '');
+      }
+    });
     select.replaceChildren(new Option('Todos', ''));
     [...admins].forEach(([id, nombre]) => select.add(new Option(nombre ? `${id} · ${nombre}` : String(id), String(id))));
   },
@@ -163,7 +188,14 @@ const HistorialConvocatorias = {
   renderResumen() {
     const c = this.seleccionada;
     const contenedor = document.getElementById('resumen-fechas');
-    if (!c) { contenedor.replaceChildren(); document.getElementById('resumen-titulo').textContent = 'Sin convocatoria'; document.getElementById('resumen-estado').textContent = ''; document.getElementById('resumen-total').textContent = '0'; document.getElementById('resumen-ultima').textContent = '—'; return; }
+    if (!c) {
+      contenedor.replaceChildren();
+      document.getElementById('resumen-titulo').textContent = 'Sin convocatoria';
+      document.getElementById('resumen-estado').textContent = '';
+      document.getElementById('resumen-total').textContent = '0';
+      document.getElementById('resumen-ultima').textContent = '—';
+      return;
+    }
 
     document.getElementById('resumen-titulo').textContent =
       `Convocatoria ${c.idConvocatoria} · ${PERIODOS[c.periodo] || 'Periodo ' + c.periodo} ${c.anio}`;
@@ -171,6 +203,7 @@ const HistorialConvocatorias = {
     estado.textContent = this.estadoTexto(c.estado);
     estado.className = `hc-estado-conv ${(c.estado || 'SIN_DEFINIR').toLowerCase()}`;
 
+    /* Bloque: Objeto/módulo vigentes - agrupa estado y funciones del componente. */
     const vigentes = {
       inicio: c.fechaInicio, fin: c.fechaFin,
       autorizacion: c.fechaLimiteAutorizacion, aplicacion: c.fechaLimiteAplicacion,
@@ -186,8 +219,9 @@ const HistorialConvocatorias = {
         </div>`;
     }).join('');
 
-    document.getElementById('resumen-total').textContent = this.registros.length;
-    const ultima = [...this.registros].sort((a, b) => Fecha.parse(b.fechaRegistro) - Fecha.parse(a.fechaRegistro))[0];
+    const todosLosCambios = [...this.registros, ...this.registrosMontos];
+    document.getElementById('resumen-total').textContent = todosLosCambios.length;
+    const ultima = todosLosCambios.sort((a, b) => Fecha.parse(b.fechaRegistro) - Fecha.parse(a.fechaRegistro))[0];
     document.getElementById('resumen-ultima').textContent =
       ultima ? `${Fecha.conHora(ultima.fechaRegistro)} (${ultima.idAdministrador})` : 'Sin cambios';
   },
@@ -195,15 +229,8 @@ const HistorialConvocatorias = {
   filtrar() {
     const admin = document.getElementById('filtro-administrador').value;
     const campo = document.getElementById('filtro-campo').value;
-    const desdeTexto = document.getElementById('filtro-desde').value.trim();
-    const hastaTexto = document.getElementById('filtro-hasta').value.trim();
-    const desde = FechaConvocatoria.aISO(desdeTexto);
-    const hasta = FechaConvocatoria.aISO(hastaTexto);
-    if ((desdeTexto && !desde) || (hastaTexto && !hasta)) {
-      this.alerta('error', 'Usa el formato dd/mm/aaaa e ingresa fechas válidas para filtrar.');
-      return [];
-    }
-    this.alerta('', '');
+    const desde = document.getElementById('filtro-desde').value;
+    const hasta = document.getElementById('filtro-hasta').value;
 
     return this.registros.filter((r) => {
       const dia = Fecha.soloDia(r.fechaRegistro);
@@ -225,7 +252,7 @@ const HistorialConvocatorias = {
       tbody.innerHTML = `
         <tr><td colspan="5" class="hc-vacio">
           <i class="fa-solid fa-calendar"></i>
-          Esta convocatoria no tiene modificaciones registradas.<br>
+          Esta convocatoria no tiene modificaciones de fechas registradas.<br>
           <small>La creación de la convocatoria no genera registro en el historial.</small>
         </td></tr>`;
       return;
@@ -239,24 +266,88 @@ const HistorialConvocatorias = {
     }
 
     tbody.innerHTML = filas.map((r) => {
-      const idHistorial = Number(r.idHistorialConvocatoria);
-      const idSeguro = Number.isSafeInteger(idHistorial) ? idHistorial : this.escapar(r.idHistorialConvocatoria);
       const chips = this.camposModificados(r).map((f) => {
         const dif = Fecha.difDias(r[f.anterior], r[f.nuevo]);
-        return `<span class="hc-chip">${this.escapar(f.nombre)}<span class="hc-chip-dif">${dif > 0 ? '+' : ''}${dif} d</span></span>`;
+        return `<span class="hc-chip">${f.nombre}<span class="hc-chip-dif">${dif > 0 ? '+' : ''}${dif} d</span></span>`;
       }).join('');
       return `
         <tr>
-          <td>${idSeguro}</td>
-          <td>${this.escapar(Fecha.conHora(r.fechaRegistro))}</td>
+          <td>${r.idHistorialConvocatoria}</td>
+          <td>${Fecha.conHora(r.fechaRegistro)}</td>
           <td>${r.administradorNombre ? `${this.escapar(r.administradorNombre)}<span class="hc-admin-id">${this.escapar(r.idAdministrador)}</span>` : this.escapar(r.idAdministrador)}</td>
-          <td><div class="hc-chips">${chips || '<em class="hc-sin-diferencias">Sin diferencias</em>'}</div></td>
+          <td><div class="hc-chips">${chips || '<em style="color:#999;">Sin diferencias</em>'}</div></td>
           <td class="text-center">
             <button type="button" class="btn-blue-itt"
-                    title="Ver detalle" data-historial-id="${idSeguro}">
+                    title="Ver detalle" onclick="HistorialConvocatorias.verDetalle(${r.idHistorialConvocatoria})">
               <i class="fa-solid fa-eye"></i>
             </button>
           </td>
+        </tr>`;
+    }).join('');
+  },
+
+  /* ── Historial de montos ── */
+  formatearMonto(valor) {
+    const num = Number(valor);
+    if (!Number.isFinite(num)) return '—';
+    return num.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+  },
+
+  filtrarMontos() {
+    const admin = document.getElementById('filtro-administrador').value;
+    const desde = document.getElementById('filtro-desde').value;
+    const hasta = document.getElementById('filtro-hasta').value;
+
+    return this.registrosMontos.filter((r) => {
+      const dia = Fecha.soloDia(r.fechaRegistro);
+      if (admin && String(r.idAdministrador) !== admin) return false;
+      if (desde && dia < desde) return false;
+      if (hasta && dia > hasta) return false;
+      return true;
+    });
+  },
+
+  renderTablaMontos() {
+    const tbody = document.querySelector('#tabla-historial-montos tbody');
+    const contador = document.getElementById('contador-montos');
+    if (!tbody) return;
+
+    const filas = this.filtrarMontos();
+    if (contador) {
+      contador.textContent = `${filas.length} de ${this.registrosMontos.length} registro(s)`;
+    }
+
+    if (!this.registrosMontos.length) {
+      tbody.innerHTML = `
+        <tr><td colspan="7" class="hc-vacio">
+          <i class="fa-solid fa-dollar-sign"></i>
+          Esta convocatoria no tiene modificaciones de montos registradas.<br>
+          <small>La asignación inicial de montos no genera registro en el historial.</small>
+        </td></tr>`;
+      return;
+    }
+    if (!filas.length) {
+      tbody.innerHTML = `
+        <tr><td colspan="7" class="hc-vacio">
+          <i class="fa-solid fa-filter"></i> Ningún registro de montos coincide con los filtros.
+        </td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filas.map((r) => {
+      const dif = Number(r.montoNuevo) - Number(r.montoAnterior);
+      const signo = dif > 0 ? '+' : '';
+      return `
+        <tr>
+          <td>${r.idHistorialMonto}</td>
+          <td>${Fecha.conHora(r.fechaRegistro)}</td>
+          <td>${r.administradorNombre
+            ? `${this.escapar(r.administradorNombre)}<span class="hc-admin-id">${this.escapar(r.idAdministrador)}</span>`
+            : this.escapar(r.idAdministrador)}</td>
+          <td>${this.escapar(r.nombreTipoSolicitud || ('Tipo ' + r.idTipoSolicitud))}</td>
+          <td class="hc-valor-anterior">${this.formatearMonto(r.montoAnterior)}</td>
+          <td><span class="hc-valor-nuevo">${this.formatearMonto(r.montoNuevo)}</span></td>
+          <td><span class="hc-chip-dif">${signo}${this.formatearMonto(dif)}</span></td>
         </tr>`;
     }).join('');
   },
@@ -302,6 +393,7 @@ const HistorialConvocatorias = {
     ['filtro-administrador', 'filtro-campo', 'filtro-desde', 'filtro-hasta']
       .forEach((id) => { document.getElementById(id).value = ''; });
     this.renderTabla();
+    this.renderTablaMontos();
   },
 
   /* ── Auxiliares visuales (equivalentes a Spinner/Alerta de app.js) ── */
@@ -310,6 +402,7 @@ const HistorialConvocatorias = {
   },
 
   alerta(tipo, mensaje) {
+    /* Bloque: Objeto/módulo iconos - agrupa estado y funciones del componente. */
     const iconos = { info: 'fa-info-circle', exito: 'fa-check-circle', advertencia: 'fa-exclamation-triangle', error: 'fa-times-circle' };
     const el = document.getElementById('alerta-historial');
     el.replaceChildren();

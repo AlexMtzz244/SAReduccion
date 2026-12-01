@@ -35,7 +35,7 @@ readonly oracle_pdb=${SAR_ORACLE_DATABASE:-XEPDB1}
 # Numero de tablas creadas por 02-crear-estructura.sql (22) mas la bitacora
 # SEG_AUDITORIA_ACCESOS de 05-auditoria-seguridad.sql (1). Si se agrega o quita
 # una tabla, actualizar esta constante y el inventario del script 02.
-readonly expected_tables=23
+readonly expected_tables=24
 
 sar_seed_activo=false
 case "${SAR_LOAD_DEV_SEED:-false}" in

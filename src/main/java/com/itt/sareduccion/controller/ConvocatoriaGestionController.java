@@ -275,6 +275,32 @@ public class ConvocatoriaGestionController {
                 exception.getMessage());
     }
 
+    /**
+     * GET /api/admin/convocatorias/{idConvocatoria}/historial-montos (Equipo 4)
+     * Devuelve el historial de cambios de montos oficiales de la convocatoria.
+     *   401: no hay sesion o el usuario no es administrador.
+     *   400: el id de la convocatoria no es valido.
+     *   200: lista JSON (ver ConvocatoriaGestionRepository.listarHistorialMontos).
+     * Es solo consulta, por eso no exige token CSRF.
+     */
+    @GetMapping("/{idConvocatoria}/historial-montos")
+    public ResponseEntity<?> listarHistorialMontos(
+            @PathVariable("idConvocatoria") Long idConvocatoria,
+            HttpServletRequest request) {
+
+        SessionPrincipal principal =
+                SessionAttributes.principal(request.getSession(false));
+        if (principal == null || principal.getRole() != AuthRole.ADMIN) {
+            return error(HttpStatus.UNAUTHORIZED, "Acceso no autorizado.");
+        }
+        if (idConvocatoria == null || idConvocatoria <= 0) {
+            return error(HttpStatus.BAD_REQUEST,
+                    "El identificador de la convocatoria no es valido.");
+        }
+        return ResponseEntity.ok(service.listarHistorialMontos(
+                principal.getIdentity(), idConvocatoria));
+    }
+
     @ExceptionHandler(ReglaNegocioException.class)
     public ResponseEntity<?> manejarReglaNegocio(
             ReglaNegocioException exception) {
