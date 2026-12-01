@@ -140,7 +140,7 @@ docker compose --profile full-stack down
 | [`ARQUITECTURA.md`](ARQUITECTURA.md) | Estructura de carpetas, capas, contenedores Docker, endpoints y autenticación |
 | [`BASE_DE_DATOS.md`](BASE_DE_DATOS.md) | Esquema Oracle, 23 tablas, paquetes PL/SQL, permisos y respaldo/restauración |
 | [`SEGURIDAD.md`](SEGURIDAD.md) | Autorización por rol, CSRF, captcha, OTP, auditoría en Oracle y estándar de logs |
-| [`NOTIFICACIONES.md`](NOTIFICACIONES.md) | Brevo SMTP, plantillas HTML y avisos automáticos o manuales |
+| [`NOTIFICACIONES.md`](NOTIFICACIONES.md) | Brevo SMTP, plantillas HTML y decisiones con aviso automático |
 | [`PRUEBAS.md`](PRUEBAS.md) | Pruebas unitarias Java, JSDOM, integración Oracle XE y verificación manual |
 | [`REQUERIMIENTOS.md`](REQUERIMIENTOS.md) | Matriz de requerimientos funcionales, no funcionales y reglas de negocio |
 | [`ASIGNACION_MODULOS.md`](ASIGNACION_MODULOS.md) | Distribución de los 7 equipos, integrantes, responsabilidades y reglas acordadas |
@@ -150,8 +150,11 @@ docker compose --profile full-stack down
 ## 7. Notificaciones del equipo 6
 
 El panel administrativo prepara el correo de **Autorizado**, **Rechazado**,
-**Aplicado** o **Cancelado** según la acción elegida. Permite revisar la plantilla,
-agregar un comentario y confirmar la decisión. El motivo del rechazo es obligatorio.
+**Aplicado** o **Cancelado** según la acción elegida. Tiene un único campo para
+comentarios y una vista previa desplegable, disponible también en solicitudes ya
+rechazadas. **Aceptar solicitud** y **Rechazar solicitud** guardan la decisión e
+inician el aviso automático directamente. El motivo del rechazo es obligatorio;
+las demás acciones admiten el comentario vacío.
 
 El proveedor elegido es **Brevo**. Para el despliegue completo en **Azure**,
 el encargado configura sus valores como secretos del backend. La rama incluye el perfil `smtp-production` y
