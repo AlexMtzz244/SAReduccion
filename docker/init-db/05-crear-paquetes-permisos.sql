@@ -745,6 +745,61 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
   PKG_SOLICITUDES_CORE.registrar_deduccion(p_deduccion,p_id_administrador);
  EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_aplicar; RAISE;
  END;
+ ----------------------
+ -- >>> MÉTODO DE REFERENCIA QUE QUEDA ENCIMA (NO BORRAR, SOLO UBICAR) <<<
+ -- PROCEDURE aplicar_deduccion(p_id_administrador VARCHAR2,p_deduccion NUMBER) IS
+ --   ...
+ -- EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_aplicar; RAISE;
+ -- END;
+
+ -- Equipo 4: valida duracion maxima de 1 anio (365 dias) y que todas las fechas
+ -- coincidan con el rango exacto del periodo y anio academico:
+ --   Periodo 1 (Agosto - Diciembre): 01/08/anio a 31/12/anio
+ --   Periodo 2 (Enero - Junio)     : 01/01/anio a 30/06/anio
+ PROCEDURE validar_rango_periodo_conv(
+   p_periodo NUMBER,
+   p_anio NUMBER,
+   p_inicio DATE,
+   p_fin DATE,
+   p_limite_autorizacion DATE,
+   p_limite_aplicacion DATE,
+   p_codigo_error NUMBER
+ ) IS
+   v_min DATE;
+   v_max DATE;
+ BEGIN
+   IF (TRUNC(p_limite_aplicacion) - TRUNC(p_inicio)) > 365 THEN
+     RAISE_APPLICATION_ERROR(p_codigo_error, 'La convocatoria no puede durar mas de un anio');
+   END IF;
+   IF p_periodo = 1 THEN
+     v_min := TO_DATE(TO_CHAR(p_anio) || '-08-01', 'YYYY-MM-DD');
+     v_max := TO_DATE(TO_CHAR(p_anio) || '-12-31', 'YYYY-MM-DD');
+   ELSIF p_periodo = 2 THEN
+     v_min := TO_DATE(TO_CHAR(p_anio) || '-01-01', 'YYYY-MM-DD');
+     v_max := TO_DATE(TO_CHAR(p_anio) || '-06-30', 'YYYY-MM-DD');
+   ELSE
+     RAISE_APPLICATION_ERROR(p_codigo_error, 'Periodo academico invalido');
+   END IF;
+   IF TRUNC(p_inicio) < v_min OR TRUNC(p_inicio) > v_max
+      OR TRUNC(p_fin) < v_min OR TRUNC(p_fin) > v_max
+      OR TRUNC(p_limite_autorizacion) < v_min OR TRUNC(p_limite_autorizacion) > v_max
+      OR TRUNC(p_limite_aplicacion) < v_min OR TRUNC(p_limite_aplicacion) > v_max THEN
+     IF p_periodo = 2 THEN
+       RAISE_APPLICATION_ERROR(
+         p_codigo_error,
+         'Las fechas del periodo Enero-Junio ' || p_anio ||
+         ' deben estar entre el 01/01/' || p_anio || ' y el 30/06/' || p_anio
+       );
+     ELSE
+       RAISE_APPLICATION_ERROR(
+         p_codigo_error,
+         'Las fechas del periodo Agosto-Diciembre ' || p_anio ||
+         ' deben estar entre el 01/08/' || p_anio || ' y el 31/12/' || p_anio
+       );
+     END IF;
+   END IF;
+ END;
+
  PROCEDURE actualizar_fechas_convocatoria(p_id_administrador VARCHAR2,p_convocatoria NUMBER,
    p_inicio DATE,p_fin DATE,p_limite_autorizacion DATE,p_limite_aplicacion DATE) IS
   c Convocatorias%ROWTYPE;v_n NUMBER;
@@ -759,6 +814,9 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
      OR TRUNC(p_limite_autorizacion)>TRUNC(p_limite_aplicacion) THEN
    RAISE_APPLICATION_ERROR(-20883,'Orden de fechas invalido');
   END IF;
+  validar_rango_periodo_conv(
+    c.id_periodo, c.anio, p_inicio, p_fin, p_limite_autorizacion, p_limite_aplicacion, -20883
+  );
   -- No desplazar fechas para excluir movimientos ya realizados.
   SELECT COUNT(*) INTO v_n FROM Solicitudes WHERE id_convocatoria=p_convocatoria
    AND TRUNC(fecha_solicitud) NOT BETWEEN TRUNC(p_inicio) AND TRUNC(p_fin);
@@ -824,6 +882,12 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
   END IF;
  EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_monto; RAISE;
  END;
+------------------------
+ -- >>> MÉTODO DE REFERENCIA QUE QUEDA ENCIMA (NO BORRAR, SOLO UBICAR) <<<
+ -- PROCEDURE actualizar_monto_oficial(p_id_administrador VARCHAR2,p_convocatoria NUMBER,p_tipo NUMBER,p_monto NUMBER) IS
+ --   ...
+ -- EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_monto; RAISE;
+ -- END;
 
  PROCEDURE crear_convocatoria(p_id_administrador VARCHAR2,p_periodo NUMBER,p_anio NUMBER,
     p_inicio DATE,p_fin DATE,p_limite_autorizacion DATE,p_limite_aplicacion DATE,
@@ -845,6 +909,9 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
        TRUNC(p_limite_autorizacion)>TRUNC(p_limite_aplicacion) THEN
       RAISE_APPLICATION_ERROR(-20911,'Fechas de convocatoria invalidas');
     END IF;
+    validar_rango_periodo_conv(
+      p_periodo, p_anio, p_inicio, p_fin, p_limite_autorizacion, p_limite_aplicacion, -20911
+    );
     -- No crear convocatorias cuya configuracion de montos ya este cerrada.
     IF TRUNC(p_limite_autorizacion)<TRUNC(SYSDATE) THEN
       RAISE_APPLICATION_ERROR(-20912,'Plazo de autorizacion ya vencido');

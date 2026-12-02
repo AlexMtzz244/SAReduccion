@@ -25,172 +25,236 @@
     });
   }
 
+  // >>> MÉTODO DE REFERENCIA (BUSCAR CON Ctrl+F): function ocultarAlerta() <<<
   function ocultarAlerta() {
     const alerta = document.getElementById('alertaValidacion');
     if (alerta) alerta.classList.add('d-none');
   }
 
   /* ─────────────────────────────────────────────────────────────────────────
-     ADVERTENCIA DE COHERENCIA DE FECHAS CON EL PERIODO ACADEMICO (Equipo 4)
-     Regla preventiva (no bloqueante):
-       - Periodo 1 (Agosto - Diciembre): lo habitual es abrir la convocatoria
-         antes de agosto del mismo año, previo al inicio de clases y al pago.
-       - Periodo 2 (Enero - Junio): lo habitual es abrir la convocatoria en los
-         meses previos (fin del año anterior), antes de enero.
-     Si las fechas caen ya iniciado/concluido el semestre o demasiado alejadas,
-     muestra una alerta amarilla en vivo y solicita confirmación antes de enviar.
+     VALIDACIÓN ESTRICTA DE FECHAS + ADVERTENCIA DE PLAZO PROLONGADO (Equipo 4)
+     1. Bloqueo estricto:
+        - Duración máxima de 1 año (365 días entre inicio y límite de aplicación).
+        - Periodo 1 (Agosto - Diciembre): 01/08/anio al 31/12/anio.
+        - Periodo 2 (Enero - Junio)     : 01/01/anio al 30/06/anio.
+     2. Advertencia preventiva (no bloquea, muestra aviso amarillo y confirma):
+        - Periodo 1: si Límite de aplicación pasa del 31/08/anio (pagos en agosto).
+        - Periodo 2: si Límite de aplicación pasa del 31/01/anio (pagos en enero).
   ───────────────────────────────────────────────────────────────────────── */
-  function obtenerVentanaPeriodo(periodo, anio) {
+  function diasEntreISO(inicioISO, finISO) {
+    const [a1, m1, d1] = inicioISO.split('-').map(Number);
+    const [a2, m2, d2] = finISO.split('-').map(Number);
+    const msInicio = Date.UTC(a1, m1 - 1, d1);
+    const msFin = Date.UTC(a2, m2 - 1, d2);
+    return Math.round((msFin - msInicio) / 86400000);
+  }
+
+  function validarCoherenciaYDuracionFechas(periodo, anio, fechas) {
+    const {
+      fechaInicio,
+      fechaFin,
+      fechaAutorizacion,
+      fechaAplicacion,
+    } = fechas;
+
+    if (diasEntreISO(fechaInicio, fechaAplicacion) > 365) {
+      return 'La convocatoria no puede durar más de un año (máximo 365 días entre el inicio de solicitudes y el límite de aplicación).';
+    }
+
+    let rangoInicio;
+    let rangoFin;
+    let etiquetaPeriodo;
+    let rangoLegible;
+
     if (periodo === 1) {
-      return {
-        nombre: `Agosto - Diciembre ${anio}`,
-        inicioSemestre: `${anio}-08-01`,
-        finMesInicio: `${anio}-08-31`,
-        finSemestre: `${anio}-12-31`,
-        limiteAnticipacion: `${anio}-03-01`,
-      };
+      rangoInicio = `${anio}-08-01`;
+      rangoFin = `${anio}-12-31`;
+      etiquetaPeriodo = `Agosto - Diciembre ${anio}`;
+      rangoLegible = `01/08/${anio} al 31/12/${anio}`;
+    } else if (periodo === 2) {
+      rangoInicio = `${anio}-01-01`;
+      rangoFin = `${anio}-06-30`;
+      etiquetaPeriodo = `Enero - Junio ${anio}`;
+      rangoLegible = `01/01/${anio} al 30/06/${anio}`;
+    } else {
+      return 'Seleccione un periodo académico válido.';
     }
-    if (periodo === 2) {
-      return {
-        nombre: `Enero - Junio ${anio}`,
-        inicioSemestre: `${anio}-01-01`,
-        finMesInicio: `${anio}-01-31`,
-        finSemestre: `${anio}-06-30`,
-        limiteAnticipacion: `${anio - 1}-08-01`,
-      };
+
+    const listaFechas = [
+      { nombre: 'Inicio de solicitudes', valor: fechaInicio },
+      { nombre: 'Fin de solicitudes', valor: fechaFin },
+      { nombre: 'Límite de autorización', valor: fechaAutorizacion },
+      { nombre: 'Límite de aplicación', valor: fechaAplicacion },
+    ];
+
+    const fueraDeRango = listaFechas
+      .filter((f) => f.valor < rangoInicio || f.valor > rangoFin)
+      .map((f) => f.nombre);
+
+    if (fueraDeRango.length > 0) {
+      return `Fechas fuera del periodo ${etiquetaPeriodo} (${rangoLegible}). Revise: ${fueraDeRango.join(', ')}.`;
     }
+
     return null;
   }
 
-  function evaluarCoherenciaFechas(periodo, anio, fechas) {
-    const advertencias = [];
-    if (![1, 2].includes(periodo) || !Number.isInteger(anio) || anio < 2000 || anio > 2200) {
-      return advertencias;
-    }
+  function obtenerContenedorAdvertenciaPlazo() {
+    let aviso = document.getElementById('alertaAdvertenciaPlazo');
+    if (aviso) return aviso;
 
-    const ventana = obtenerVentanaPeriodo(periodo, anio);
-    if (!ventana) return advertencias;
+    const filaMontos = document.getElementById('filaMontosIniciales');
+    if (!filaMontos || !filaMontos.parentNode) return null;
 
-    const { fechaInicio, fechaFin, fechaAplicacion } = fechas;
-
-    if (fechaInicio) {
-      if (fechaInicio >= ventana.inicioSemestre && fechaInicio <= ventana.finSemestre) {
-        advertencias.push(
-          `La fecha de inicio de solicitudes cae dentro del periodo ${ventana.nombre}, cuando las clases ya iniciaron y normalmente ya pasó el periodo de pago de inscripción/reinscripción.`
-        );
-      } else if (fechaInicio > ventana.finSemestre) {
-        advertencias.push(
-          `La fecha de inicio de solicitudes es posterior a la conclusión del periodo ${ventana.nombre}.`
-        );
-      } else if (fechaInicio < ventana.limiteAnticipacion) {
-        advertencias.push(
-          `La fecha de inicio de solicitudes es demasiado anterior al periodo ${ventana.nombre}. Verifique que el periodo y el año académico correspondan.`
-        );
-      }
-    }
-
-    if (fechaFin && fechaInicio && fechaInicio < ventana.inicioSemestre && fechaFin > ventana.finMesInicio) {
-      advertencias.push(
-        `El cierre de solicitudes se extiende más allá del primer mes del periodo ${ventana.nombre}, cuando las clases y el periodo habitual de pago ya habrán iniciado.`
-      );
-    }
-
-    if (fechaAplicacion && fechaAplicacion > ventana.finSemestre) {
-      advertencias.push(
-        `La fecha límite de aplicación rebasa la conclusión del periodo ${ventana.nombre}.`
-      );
-    }
-
-    return advertencias;
+    aviso = document.createElement('div');
+    aviso.id = 'alertaAdvertenciaPlazo';
+    aviso.className = 'alert alert-warning d-none mt-2 mb-3 small';
+    aviso.setAttribute('role', 'status');
+    aviso.setAttribute('aria-live', 'polite');
+    filaMontos.parentNode.insertBefore(aviso, filaMontos);
+    return aviso;
   }
 
-  function ocultarAdvertenciaCoherencia() {
-    const aviso = document.getElementById('alertaCoherenciaFechas');
+  function ocultarAdvertenciaPlazo() {
+    const aviso = document.getElementById('alertaAdvertenciaPlazo');
     if (!aviso) return;
     aviso.replaceChildren();
     aviso.classList.add('d-none');
   }
 
-  function renderizarAdvertenciaCoherencia(advertencias) {
-    const aviso = document.getElementById('alertaCoherenciaFechas');
+  function evaluarAdvertenciaPlazoProlongado(periodo, anio, fechas) {
+    if (![1, 2].includes(periodo) || !Number.isInteger(anio) || anio < 2000 || anio > 2200) {
+      return null;
+    }
+
+    const { fechaInicio, fechaAplicacion } = fechas;
+    if (!fechaAplicacion) return null;
+
+    const config = periodo === 1
+      ? {
+          etiqueta: `Agosto - Diciembre ${anio}`,
+          mesPago: 'agosto',
+          finMesPago: `${anio}-08-31`,
+          finSemestre: `${anio}-12-31`,
+        }
+      : {
+          etiqueta: `Enero - Junio ${anio}`,
+          mesPago: 'enero',
+          finMesPago: `${anio}-01-31`,
+          finSemestre: `${anio}-06-30`,
+        };
+
+    // Solo advierte si la fecha cae dentro del semestre pero rebasa el mes habitual de pagos.
+    if (fechaAplicacion > config.finMesPago && fechaAplicacion <= config.finSemestre) {
+      const detalleDias = (fechaInicio && fechaInicio <= fechaAplicacion)
+        ? ` (duración aproximada de ${diasEntreISO(fechaInicio, fechaAplicacion) + 1} días)`
+        : '';
+
+      return `La fecha límite de aplicación supera el mes de ${config.mesPago}${detalleDias}. En el periodo ${config.etiqueta}, los pagos de inscripción/reinscripción se realizan normalmente en ${config.mesPago}, por lo que extender tanto la convocatoria podría no tener sentido operativo.`;
+    }
+
+    return null;
+  }
+
+  function renderizarAdvertenciaPlazo(mensaje) {
+    const aviso = obtenerContenedorAdvertenciaPlazo();
     if (!aviso) return;
 
-    if (!advertencias.length) {
-      ocultarAdvertenciaCoherencia();
+    if (!mensaje) {
+      ocultarAdvertenciaPlazo();
       return;
     }
 
-    const encabezado = document.createElement('div');
-    encabezado.className = 'fw-semibold mb-1';
+    const titulo = document.createElement('div');
+    titulo.className = 'fw-semibold mb-1';
 
     const icono = document.createElement('i');
     icono.className = 'fa-solid fa-triangle-exclamation me-1';
     icono.setAttribute('aria-hidden', 'true');
-    encabezado.appendChild(icono);
-    encabezado.appendChild(
-      document.createTextNode('Advertencia de coherencia con el periodo académico:')
-    );
+    titulo.appendChild(icono);
+    titulo.appendChild(document.createTextNode('Advertencia de plazo prolongado'));
 
-    const lista = document.createElement('ul');
-    lista.className = 'mb-1 ps-3';
-    advertencias.forEach((texto) => {
-      const item = document.createElement('li');
-      item.textContent = texto;
-      lista.appendChild(item);
-    });
+    const cuerpo = document.createElement('div');
+    cuerpo.textContent = mensaje;
 
     const pie = document.createElement('div');
-    pie.className = 'small mb-0';
-    pie.textContent =
-      'Este aviso es preventivo: revise si el periodo, el año y las fechas son correctos antes de guardar.';
+    pie.className = 'mt-1 fw-semibold';
+    pie.textContent = '¿Está seguro de que desea alargar tanto la convocatoria? Si es intencional, podrá confirmar al guardar.';
 
-    aviso.replaceChildren(encabezado, lista, pie);
+    aviso.replaceChildren(titulo, cuerpo, pie);
     aviso.classList.remove('d-none');
   }
 
-  function actualizarAdvertenciaCoherencia() {
+  function actualizarAdvertenciaPlazo() {
     const periodo = Number(document.getElementById('periodo')?.value);
     const anio = Number(document.getElementById('anio')?.value.trim());
     const fechaInicio = FechaConvocatoria.aISO(document.getElementById('fechaInicio')?.value);
-    const fechaFin = FechaConvocatoria.aISO(document.getElementById('fechaFin')?.value);
     const fechaAplicacion = FechaConvocatoria.aISO(document.getElementById('fechaAplicacion')?.value);
 
-    if (![1, 2].includes(periodo) || !Number.isInteger(anio) || (!fechaInicio && !fechaFin && !fechaAplicacion)) {
-      ocultarAdvertenciaCoherencia();
-      return [];
-    }
-
-    const advertencias = evaluarCoherenciaFechas(periodo, anio, {
+    const advertencia = evaluarAdvertenciaPlazoProlongado(periodo, anio, {
       fechaInicio,
-      fechaFin,
       fechaAplicacion,
     });
-    renderizarAdvertenciaCoherencia(advertencias);
-    return advertencias;
+    renderizarAdvertenciaPlazo(advertencia);
+    return advertencia;
   }
 
-  function restablecerBotonGuardar(btnGuardar, deshabilitado) {
-    if (!btnGuardar) return;
-    btnGuardar.disabled = deshabilitado;
-    const icono = document.createElement('i');
-    icono.className = 'fa-solid fa-floppy-disk';
-    icono.setAttribute('aria-hidden', 'true');
-    btnGuardar.replaceChildren(icono, document.createTextNode(' Guardar convocatoria'));
+// >>> MÉTODO DE REFERENCIA QUE QUEDA ENCIMA (NO BORRAR, SOLO UBICAR) <<<
+  // function restablecerBotonGuardar(btnGuardar, deshabilitado) {
+  //   ...
+  // }
+
+  // Bloquea signos negativos/notación científica y limita a máximo 4 enteros y 2 decimales (9999.99).
+  function limpiarMontoInput(texto) {
+    const soloValidos = String(texto || '').replace(/[^0-9.]/g, '');
+    const partes = soloValidos.split('.');
+    const enteros = partes[0].slice(0, 4);
+    if (partes.length === 1) {
+      return enteros;
+    }
+    const decimales = partes.slice(1).join('').slice(0, 2);
+    return `${enteros}.${decimales}`;
   }
 
-  // Equipo 4: evalúa la coherencia en vivo al cambiar periodo, año o cualquier fecha.
+  ['montoInterno', 'montoHomologado'].forEach((id) => {
+    const campo = document.getElementById(id);
+    if (!campo) return;
+
+    campo.max = '9999.99';
+
+    campo.addEventListener('keydown', (e) => {
+      if (['-', '+', 'e', 'E'].includes(e.key)) {
+        e.preventDefault();
+      }
+    });
+
+    campo.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const textoPegado = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+      campo.value = limpiarMontoInput(textoPegado);
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    campo.addEventListener('input', () => {
+      const limpio = limpiarMontoInput(campo.value);
+      if (limpio !== campo.value) {
+        campo.value = limpio;
+      }
+    });
+  });
+
+  // Evalúa en vivo la advertencia al cambiar periodo, año o fechas.
   ['periodo', 'anio', 'fechaInicio', 'fechaFin', 'fechaAutorizacion', 'fechaAplicacion'].forEach((id) => {
     const campo = document.getElementById(id);
     if (!campo) return;
-    campo.addEventListener('input', actualizarAdvertenciaCoherencia);
-    campo.addEventListener('change', actualizarAdvertenciaCoherencia);
+    campo.addEventListener('input', actualizarAdvertenciaPlazo);
+    campo.addEventListener('change', actualizarAdvertenciaPlazo);
   });
 
   const btnLimpiar = document.getElementById('btnLimpiarConvocatoria');
   if (btnLimpiar) {
     btnLimpiar.addEventListener('click', () => {
       ocultarAlerta();
-      ocultarAdvertenciaCoherencia();
+      ocultarAdvertenciaPlazo();
     });
   }
 
@@ -253,6 +317,18 @@
       return;
     }
 
+    // Bloqueo estricto por duración mayor a un año o fechas fuera del periodo académico.
+    const errorCoherencia = validarCoherenciaYDuracionFechas(periodo, anio, {
+      fechaInicio,
+      fechaFin,
+      fechaAutorizacion,
+      fechaAplicacion,
+    });
+    if (errorCoherencia) {
+      mostrarAlerta(errorCoherencia);
+      return;
+    }
+
     const hoy = new Date();
     const fechaHoy = [
       hoy.getFullYear(),
@@ -265,10 +341,28 @@
       return;
     }
 
+// >>> BLOQUE DE REFERENCIA QUE QUEDA ENCIMA (NO BORRAR, SOLO UBICAR) <<<
+    // if (fechaAutorizacion < fechaHoy) {
+    //   mostrarAlerta('La fecha límite de autorización no puede ser anterior a la fecha actual.');
+    //   return;
+    // }
+
     const montos = [
       { nombre: 'Personal interno', valor: montoTrabajador, texto: montoInternoTexto },
       { nombre: 'Personal homologado', valor: montoHomologado, texto: montoHomologadoTexto },
     ];
+
+    for (const monto of montos) {
+      if (!Number.isFinite(monto.valor) ||
+          monto.valor < 0 ||
+          monto.valor >= 10000 ||
+          !/^\d{1,4}(\.\d{1,2})?$/.test(monto.texto)) {
+        mostrarAlerta(
+          `El monto de ${monto.nombre} debe estar entre $0 y $9,999.99 (máximo 4 dígitos enteros y 2 decimales).`
+        );
+        return;
+      }
+    }
 
     for (const monto of montos) {
       if (!Number.isFinite(monto.valor) ||
@@ -282,20 +376,18 @@
       }
     }
 
-    // Equipo 4: advertencia de coherencia antes de enviar (no bloquea, pide confirmación).
-    const advertenciasCoherencia = evaluarCoherenciaFechas(periodo, anio, {
+    // Advertencia preventiva si el límite de aplicación rebasa el mes habitual de pagos (enero o agosto).
+    const advertenciaPlazo = evaluarAdvertenciaPlazoProlongado(periodo, anio, {
       fechaInicio,
-      fechaFin,
       fechaAplicacion,
     });
-    renderizarAdvertenciaCoherencia(advertenciasCoherencia);
-    if (advertenciasCoherencia.length > 0) {
-      const resumen = advertenciasCoherencia.map((msg) => `• ${msg}`).join('\n');
+    renderizarAdvertenciaPlazo(advertenciaPlazo);
+    if (advertenciaPlazo) {
       const confirmar = window.confirm(
-        `Advertencia de coherencia de fechas:\n\n${resumen}\n\n¿Desea registrar la convocatoria de todas formas?`
+        `Advertencia de plazo prolongado:\n\n${advertenciaPlazo}\n\n¿Está seguro de que desea alargar tanto la convocatoria y registrarla con estas fechas?`
       );
       if (!confirmar) {
-        document.getElementById('alertaCoherenciaFechas')?.scrollIntoView({
+        document.getElementById('alertaAdvertenciaPlazo')?.scrollIntoView({
           behavior: 'smooth',
           block: 'nearest',
         });
@@ -325,7 +417,7 @@
         'success'
       );
       formConvocatoria.reset();
-      ocultarAdvertenciaCoherencia();
+      ocultarAdvertenciaPlazo();
     } catch (error) {
       errorSesionInvalida = error.status === 401 || error.status === 403;
       if (error.status === 401) {
