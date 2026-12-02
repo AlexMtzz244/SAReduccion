@@ -127,3 +127,44 @@
   #barra-botones > div { margin-left: 0 !important; width: 100%; flex-direction: column; }
   #barra-botones .btn-itt { width: 100%; justify-content: center; }
 }
+
+/* ============================================================
+   AGREGADO: secciones del formulario (Descripcion, Instrucciones,
+   Documentacion requerida, Preguntas). No modifica reglas previas.
+   ============================================================ */
+.seccion-formulario {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--itt-gris-borde);
+  border-left: 4px solid var(--itt-azul-claro);
+  border-radius: 6px;
+  background: var(--itt-blanco);
+}
+.seccion-formulario p { margin: 0 0 10px; line-height: 1.5; }
+.seccion-formulario p:last-child { margin-bottom: 0; }
+.seccion-titulo {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--itt-azul);
+}
+.seccion-titulo i { margin-right: 6px; color: var(--itt-azul-claro); }
+.seccion-nota { font-size: .88rem; color: var(--itt-texto-claro); }
+
+.lista-instrucciones,
+.lista-documentos { margin: 0 0 4px; padding-left: 22px; line-height: 1.5; }
+.lista-instrucciones li,
+.lista-documentos li { margin-bottom: 6px; }
+.lista-letras { list-style-type: lower-alpha; }
+
+.doc-grupo { margin-top: 14px; }
+.doc-grupo h4 {
+  margin: 0 0 6px;
+  font-size: .95rem;
+  font-weight: 600;
+  color: var(--itt-azul);
+}
+
+/* El bloque dinamico de instrucciones y las preguntas conservan su apariencia;
+   solo se separa un poco del bloque estatico que las precede. */
+.seccion-preguntas { margin-top: 20px; margin-bottom: 12px; }
