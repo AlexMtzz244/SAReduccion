@@ -75,6 +75,8 @@ const HistorialConvocatorias = {
     await this.cargarConvocatorias();
   },
 
+// >>> MÉTODO DE REFERENCIA QUE QUEDA ENCIMA: async init() <<<
+
   // Bloque: Método/función enlazarEventos - ejecuta una operación específica del módulo.
   enlazarEventos() {
     document.getElementById('filtro-convocatoria')
@@ -86,8 +88,16 @@ const HistorialConvocatorias = {
       });
     });
     document.getElementById('btn-limpiar-filtros').addEventListener('click', () => this.limpiarFiltros());
+    document.querySelector('#tabla-historial tbody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-historial-id]');
+      if (!btn) return;
+      this.verDetalle(Number(btn.dataset.historialId));
+    });
     document.getElementById('modal-cambio').addEventListener('click', (e) => {
       if (e.target.id === 'modal-cambio') this.cerrarDetalle();
+    });
+    document.querySelectorAll('[data-cerrar-detalle]').forEach((btn) => {
+      btn.addEventListener('click', () => this.cerrarDetalle());
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.cerrarDetalle(); });
   },
@@ -226,11 +236,20 @@ const HistorialConvocatorias = {
       ultima ? `${Fecha.conHora(ultima.fechaRegistro)} (${ultima.idAdministrador})` : 'Sin cambios';
   },
 
+// >>> MÉTODO DE REFERENCIA QUE QUEDA ENCIMA: renderResumen() <<<
+
   filtrar() {
     const admin = document.getElementById('filtro-administrador').value;
     const campo = document.getElementById('filtro-campo').value;
-    const desde = document.getElementById('filtro-desde').value;
-    const hasta = document.getElementById('filtro-hasta').value;
+    const desdeTexto = document.getElementById('filtro-desde').value.trim();
+    const hastaTexto = document.getElementById('filtro-hasta').value.trim();
+    const desde = FechaConvocatoria.aISO(desdeTexto);
+    const hasta = FechaConvocatoria.aISO(hastaTexto);
+    if ((desdeTexto && !desde) || (hastaTexto && !hasta)) {
+      this.alerta('error', 'Usa el formato dd/mm/aaaa e ingresa fechas válidas para filtrar.');
+      return [];
+    }
+    this.alerta('', '');
 
     return this.registros.filter((r) => {
       const dia = Fecha.soloDia(r.fechaRegistro);
@@ -258,11 +277,27 @@ const HistorialConvocatorias = {
       return;
     }
     if (!filas.length) {
-      tbody.innerHTML = `
-        <tr><td colspan="5" class="hc-vacio">
-          <i class="fa-solid fa-filter"></i> Ningún registro coincide con los filtros.
-        </td></tr>`;
-      return;
+      tbody.innerHTML = filas.map((r) => {
+      const idHistorial = Number(r.idHistorialConvocatoria);
+      const idSeguro = Number.isSafeInteger(idHistorial) ? idHistorial : this.escapar(r.idHistorialConvocatoria);
+      const chips = this.camposModificados(r).map((f) => {
+        const dif = Fecha.difDias(r[f.anterior], r[f.nuevo]);
+        return `<span class="hc-chip">${this.escapar(f.nombre)}<span class="hc-chip-dif">${dif > 0 ? '+' : ''}${dif} d</span></span>`;
+      }).join('');
+      return `
+        <tr>
+          <td>${idSeguro}</td>
+          <td>${this.escapar(Fecha.conHora(r.fechaRegistro))}</td>
+          <td>${r.administradorNombre ? `${this.escapar(r.administradorNombre)}<span class="hc-admin-id">${this.escapar(r.idAdministrador)}</span>` : this.escapar(r.idAdministrador)}</td>
+          <td><div class="hc-chips">${chips || '<em class="hc-sin-diferencias">Sin diferencias</em>'}</div></td>
+          <td class="text-center">
+            <button type="button" class="btn-blue-itt"
+                    title="Ver detalle" data-historial-id="${idSeguro}">
+              <i class="fa-solid fa-eye"></i>
+            </button>
+          </td>
+        </tr>`;
+    }).join('');
     }
 
     tbody.innerHTML = filas.map((r) => {
@@ -293,10 +328,17 @@ const HistorialConvocatorias = {
     return num.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
   },
 
+// >>> MÉTODO DE REFERENCIA QUE QUEDA ENCIMA: formatearMonto(valor) <<<
+
   filtrarMontos() {
     const admin = document.getElementById('filtro-administrador').value;
-    const desde = document.getElementById('filtro-desde').value;
-    const hasta = document.getElementById('filtro-hasta').value;
+    const desdeTexto = document.getElementById('filtro-desde').value.trim();
+    const hastaTexto = document.getElementById('filtro-hasta').value.trim();
+    const desde = FechaConvocatoria.aISO(desdeTexto);
+    const hasta = FechaConvocatoria.aISO(hastaTexto);
+    if ((desdeTexto && !desde) || (hastaTexto && !hasta)) {
+      return [];
+    }
 
     return this.registrosMontos.filter((r) => {
       const dia = Fecha.soloDia(r.fechaRegistro);
