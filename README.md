@@ -44,6 +44,11 @@ Una vez iniciados los servicios, ingresar desde el navegador:
 - **Solicitante:** http://localhost:8081/solicitante/login.html
 - **Administrativo:** http://localhost:8081/administrativo/login.html
 
+Las sesiones expiran después de 30 minutos sin actividad en el backend. Un
+minuto antes, el sistema ofrece continuar la sesión; si la sesión ya expiró,
+el botón de salida permite volver al inicio de sesión sin requerir otra sesión
+activa.
+
 Los puertos se configuran en `.env` y pueden cambiarse sin modificar `docker-compose.yml`:
 
 | Servicio | Variable | Puerto de referencia |
