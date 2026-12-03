@@ -42,6 +42,8 @@ CREATE OR REPLACE PACKAGE PKG_SOLICITUDES_CORE AUTHID DEFINER AS
  PROCEDURE retirar(p_solicitud NUMBER,p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER);
  PROCEDURE reenviar(p_solicitud NUMBER,p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER,
    p_tipo NUMBER,p_form NUMBER,p_respuestas CLOB);
+ -- TEMPORAL (prueba de PDF): el solicitante aplica su propia deduccion autorizada.
+ PROCEDURE aplicar_propia(p_solicitud NUMBER,p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER);
  -- Consultas del panel del solicitante (equipo 3). Exactamente uno de
  -- p_control o p_ficha llega informado; los cursores solo devuelven
  -- registros de ese solicitante.
@@ -201,6 +203,35 @@ CREATE OR REPLACE PACKAGE BODY PKG_SOLICITUDES_CORE AS
   registrar_solicitud(p_solicitud);
  EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_reenviar_solicitud; RAISE;
  END;
+ -- TEMPORAL (prueba de PDF). Quitar junto con el boton cuando se valide.
+ -- Los CHECK chk_historial_administrador y chk_hd_administrador exigen un
+ -- administrador en los movimientos de estatus 5: se atribuye al que autorizo.
+ PROCEDURE aplicar_propia(p_solicitud NUMBER,p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER) IS
+  s Solicitudes%ROWTYPE;d Deducciones_autorizadas%ROWTYPE;v_lim DATE;
+ BEGIN
+  SAVEPOINT sp_aplicar_propia;
+  SELECT * INTO s FROM Solicitudes WHERE id_solicitud=p_solicitud FOR UPDATE;
+  IF NOT ((p_control IS NOT NULL AND s.num_control=p_control AND s.ficha IS NULL)
+    OR (p_ficha IS NOT NULL AND s.num_control IS NULL AND s.ficha=p_ficha AND s.periodo=p_periodo AND s.anio=p_anio)) THEN
+   RAISE_APPLICATION_ERROR(-20863,'Solicitud ajena');
+  END IF;
+  BEGIN
+   SELECT * INTO d FROM Deducciones_autorizadas WHERE id_solicitud=p_solicitud FOR UPDATE;
+  EXCEPTION WHEN NO_DATA_FOUND THEN
+   RAISE_APPLICATION_ERROR(-20864,'La solicitud no tiene deduccion autorizada');
+  END;
+  IF d.estatus_deduccion<>2 OR s.id_estatus_solicitud<>2 THEN
+   RAISE_APPLICATION_ERROR(-20864,'Solo se aplica una deduccion autorizada');
+  END IF;
+  SELECT fecha_limite_aplicacion INTO v_lim FROM Convocatorias WHERE id_convocatoria=s.id_convocatoria;
+  IF TRUNC(SYSDATE)>TRUNC(v_lim) THEN RAISE_APPLICATION_ERROR(-20865,'Plazo de aplicacion cerrado'); END IF;
+  UPDATE Deducciones_autorizadas SET estatus_deduccion=5
+   WHERE id_deduccion_autorizada=d.id_deduccion_autorizada;
+  UPDATE Solicitudes SET id_estatus_solicitud=5 WHERE id_solicitud=p_solicitud;
+  registrar_solicitud(p_solicitud,d.id_administrador,'Deduccion aplicada (descarga de PDF)');
+  registrar_deduccion(d.id_deduccion_autorizada,d.id_administrador);
+ EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_aplicar_propia; RAISE;
+ END;
  -- Las seis primeras columnas conservan el contrato original de mis_solicitudes.
  PROCEDURE abrir_solicitudes(p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER,
    p_resultado OUT SYS_REFCURSOR) IS
@@ -276,6 +307,7 @@ CREATE OR REPLACE PACKAGE PKG_ESTUDIANTE AUTHID DEFINER AS
  PROCEDURE reenviar_solicitud(p_numero_control VARCHAR2,p_solicitud NUMBER,p_tipo NUMBER,p_formulario NUMBER,p_respuestas CLOB);
  PROCEDURE mi_historial(p_numero_control IN VARCHAR2,p_resultado OUT SYS_REFCURSOR);
  PROCEDURE convocatorias_disponibles(p_numero_control IN VARCHAR2,p_resultado OUT SYS_REFCURSOR);
+ PROCEDURE aplicar_deduccion_propia(p_numero_control VARCHAR2,p_solicitud NUMBER);
 END PKG_ESTUDIANTE;
 /
 CREATE OR REPLACE PACKAGE BODY PKG_ESTUDIANTE AS
@@ -321,6 +353,11 @@ CREATE OR REPLACE PACKAGE BODY PKG_ESTUDIANTE AS
   PKG_SOLICITUDES_CORE.validar_estudiante(p_numero_control);
   PKG_SOLICITUDES_CORE.reenviar(p_solicitud,p_numero_control,NULL,NULL,NULL,p_tipo,p_formulario,p_respuestas);
  END;
+ PROCEDURE aplicar_deduccion_propia(p_numero_control VARCHAR2,p_solicitud NUMBER) IS
+ BEGIN
+  PKG_SOLICITUDES_CORE.validar_estudiante(p_numero_control);
+  PKG_SOLICITUDES_CORE.aplicar_propia(p_solicitud,p_numero_control,NULL,NULL,NULL);
+ END;
 END PKG_ESTUDIANTE;
 /
 
@@ -343,6 +380,7 @@ CREATE OR REPLACE PACKAGE PKG_ASPIRANTE AUTHID DEFINER AS
  PROCEDURE mis_datos(p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER,p_resultado OUT SYS_REFCURSOR);
  PROCEDURE mi_historial(p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER,p_resultado OUT SYS_REFCURSOR);
  PROCEDURE convocatorias_disponibles(p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER,p_resultado OUT SYS_REFCURSOR);
+ PROCEDURE aplicar_deduccion_propia(p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER,p_solicitud NUMBER);
 END PKG_ASPIRANTE;
 /
 CREATE OR REPLACE PACKAGE BODY PKG_ASPIRANTE AS
@@ -407,6 +445,11 @@ CREATE OR REPLACE PACKAGE BODY PKG_ASPIRANTE AS
  BEGIN
   PKG_SOLICITUDES_CORE.validar_aspirante_identidad(p_ficha,p_periodo,p_anio);
   PKG_SOLICITUDES_CORE.reenviar(p_solicitud,NULL,p_ficha,p_periodo,p_anio,p_tipo,p_formulario,p_respuestas);
+ END;
+ PROCEDURE aplicar_deduccion_propia(p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER,p_solicitud NUMBER) IS
+ BEGIN
+  PKG_SOLICITUDES_CORE.validar_aspirante_identidad(p_ficha,p_periodo,p_anio);
+  PKG_SOLICITUDES_CORE.aplicar_propia(p_solicitud,NULL,p_ficha,p_periodo,p_anio);
  END;
 END PKG_ASPIRANTE;
 /

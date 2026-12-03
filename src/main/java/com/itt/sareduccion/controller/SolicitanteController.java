@@ -108,6 +108,22 @@ public class SolicitanteController {
         return ResponseEntity.ok(mensaje("Solicitud retirada correctamente."));
     }
 
+    /** TEMPORAL (prueba de PDF): no genera archivo; solo aplica la deduccion. */
+    @PutMapping("/solicitudes/{id}/descargar-pdf")
+    public ResponseEntity<?> descargarPdf(@PathVariable("id") long id,
+            @RequestHeader(value = CSRF_HEADER, required = false) String csrfHeader,
+            HttpServletRequest request) {
+        IdentidadSolicitante identidad = solicitante(request);
+        if (identidad == null) {
+            return noAutorizado();
+        }
+        if (!SessionAttributes.validCsrf(request.getSession(false), csrfHeader)) {
+            return csrfInvalido();
+        }
+        solicitanteService.aplicarPorPdf(identidad, id);
+        return ResponseEntity.ok(mensaje("PDF descargado (simulado). La deducción quedó aplicada."));
+    }
+
     @ExceptionHandler(ReglaNegocioException.class)
     public ResponseEntity<ErrorResponse> reglaNegocio(ReglaNegocioException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -205,7 +221,7 @@ public class SolicitanteController {
         fila.put("recepcionAbierta", solicitud.isRecepcionAbierta());
         fila.put("puedeRetirar", seguimiento.isPuedeRetirar());
         fila.put("puedeReenviar", seguimiento.isPuedeReenviar());
-
+                fila.put("puedeDescargarPdf", seguimiento.isPuedeDescargarPdf());
         List<Map<String, Object>> historial = new ArrayList<Map<String, Object>>();
         for (HistorialPropio item : seguimiento.getHistorial()) {
             Map<String, Object> movimiento = new LinkedHashMap<String, Object>();

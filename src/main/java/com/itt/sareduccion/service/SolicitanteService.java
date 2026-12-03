@@ -36,6 +36,7 @@ public class SolicitanteService {
     private static final Logger log = LoggerFactory.getLogger(SolicitanteService.class);
 
     static final int ESTATUS_PENDIENTE = 1;
+    static final int ESTATUS_AUTORIZADO = 2;
     static final List<Integer> ESTATUS_REENVIABLES = Arrays.asList(3, 4, 6);
 
     private static final Map<Integer, String> ESTATUS_DEDUCCION;
@@ -195,6 +196,25 @@ public class SolicitanteService {
                 identidad.getTipo(), identidad.enmascarado(), idSolicitud, reenvio.getIdTipoSolicitud(),
                 reenvio.getRespuestas().size());
     }
+        /** TEMPORAL (prueba de PDF): simula la descarga del PDF aplicando la deduccion. */
+    public void aplicarPorPdf(IdentidadSolicitante identidad, long idSolicitud) {
+        SolicitudPropia solicitud = propia(identidad, idSolicitud, "aplicarPdf");
+        if (!puedeDescargarPdf(solicitud)) {
+            throw rechazo(identidad, "aplicarPdf", Long.valueOf(idSolicitud), "ESTATUS_NO_PERMITE_PDF",
+                    "Solo se puede descargar el PDF de solicitudes autorizadas");
+        }
+        try {
+            solicitanteRepository.aplicarDeduccion(identidad, idSolicitud);
+        } catch (DataAccessException exception) {
+            throw traducirError(identidad, "aplicarPdf", exception, "No se pudo registrar la descarga del PDF");
+        }
+        log.info("solicitante.aplicarPdf tipo={} id={} solicitud={} resultado=OK", identidad.getTipo(),
+                identidad.enmascarado(), idSolicitud);
+    }
+
+    static boolean puedeDescargarPdf(SolicitudPropia solicitud) {
+        return Integer.valueOf(ESTATUS_AUTORIZADO).equals(solicitud.getIdEstatus());
+    }
 
     public String nombreEstatusDeduccion(Integer idEstatus) {
         String nombre = ESTATUS_DEDUCCION.get(idEstatus);
@@ -305,6 +325,12 @@ public class SolicitanteService {
             case 20852:
             case 20855:
                 return new ReglaNegocioException("Faltan respuestas a preguntas obligatorias");
+                        case 20863:
+                return new SolicitudNoEncontradaException();
+            case 20864:
+                return new ReglaNegocioException("Solo se puede descargar el PDF de solicitudes autorizadas");
+            case 20865:
+                return new ReglaNegocioException("El plazo de aplicacion de la deduccion ya termino");
             default:
                 break;
         }
@@ -354,6 +380,10 @@ public class SolicitanteService {
 
         public SolicitudPropia getSolicitud() {
             return solicitud;
+        }
+
+        public boolean isPuedeDescargarPdf() {
+            return puedeDescargarPdf(solicitud);
         }
 
         public List<HistorialPropio> getHistorial() {

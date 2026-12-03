@@ -1047,6 +1047,7 @@ const PanelSolicitante = {
       tipo = 'exito';
       icono = 'fa-check-circle';
       texto = 'Su solicitud fue autorizada. La reducción se aplicará en su pago de inscripción; no necesita hacer nada más.';
+      accion = this.botonPdf(s);
     } else if (s.estatus === 'APLICADO') {
       tipo = 'exito';
       icono = 'fa-flag-checkered';
@@ -1099,6 +1100,13 @@ const PanelSolicitante = {
     return `<button type="button" class="btn-sii btn-sii-azul" data-ver-solicitud="${Html.escapar(idSolicitud)}">
       <i class="fa fa-eye"></i> Ver</button>`;
   },
+  /** TEMPORAL (prueba de PDF). */
+botonPdf(s) {
+  return s.puedeDescargarPdf
+    ? `<button type="button" class="btn-sii btn-sii-azul" data-descargar-pdf="${Html.escapar(s.idSolicitud)}">
+        <i class="fa fa-file-pdf-o"></i> Descargar PDF</button>`
+    : '';
+},
 
   /** Indicación y botones de la columna «Opciones» según el estatus de la solicitud. */
   opcionesHtml(s) {
@@ -1116,7 +1124,7 @@ const PanelSolicitante = {
         ${ver}
         <a class="btn-sii btn-sii-naranja" href="${this.urlReenvio(s)}"><i class="fa fa-pencil"></i> Corregir y reenviar</a>`;
     }
-    if (s.estatus === 'AUTORIZADO') return `<p>La reducción se aplicará en su pago de inscripción.</p>${ver}`;
+    if (s.estatus === 'AUTORIZADO') return `<p>La reducción se aplicará en su pago de inscripción.</p>${ver}${this.botonPdf(s)}`;
     if (s.estatus === 'APLICADO') return `<p>La reducción ya se aplicó. Trámite concluido.</p>${ver}`;
     if (!s.recepcionAbierta) return `<p>El periodo de recepción terminó el ${fin}.</p>${ver}`;
     return ver;
@@ -1196,6 +1204,11 @@ const PanelSolicitante = {
         this.abrirDetalle(ver.dataset.verSolicitud);
         return;
       }
+      const pdf = e.target.closest('[data-descargar-pdf]');
+     if (pdf) {
+     this.descargarPdf(pdf.dataset.descargarPdf);
+     return;
+     }
       const retirar = e.target.closest('[data-retirar]');
       if (!retirar) return;
       this.idRetiro = retirar.dataset.retirar;
@@ -1231,7 +1244,23 @@ const PanelSolicitante = {
       Spinner.hide();
     }
   },
-
+   /** TEMPORAL (prueba de PDF): no genera archivo, solo aplica la deducción. */
+async descargarPdf(idSolicitud) {
+  Spinner.show();
+  try {
+    await Http.put(`/solicitante/solicitudes/${encodeURIComponent(idSolicitud)}/descargar-pdf`, {});
+    Alerta.mostrar('alerta-panel', 'exito',
+      `PDF simulado: la deducción de la solicitud ${idSolicitud} quedó como Aplicada.`);
+    await this.cargar();
+  } catch (err) {
+    if (err.status !== 401) {
+      Alerta.mostrar('alerta-panel', 'error',
+        mensajeOperacion(err, 'No se pudo registrar la descarga del PDF. Intente más tarde.'));
+    }
+  } finally {
+    Spinner.hide();
+  }
+},
   setTexto(id, valor) {
     const el = document.getElementById(id);
     if (el) el.textContent = (valor === null || valor === undefined || valor === '') ? '—' : String(valor);
