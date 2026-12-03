@@ -266,9 +266,10 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   const escrituras = () => reqs.filter(r => r.metodo === 'PUT' || r.metodo === 'POST');
 
   await abrirDetalle(101);
-  ok(doc.querySelectorAll('#modal-detalle textarea').length === 1
-    && !doc.getElementById('agregar-comentario') && !doc.getElementById('form-notificacion')
-    && !doc.getElementById('confirmar-decision-correo'), 'un solo comentario sin editor adicional ni aviso manual');
+  ok(doc.querySelectorAll('#editor-decision-correo textarea').length === 1
+    && doc.getElementById('agregar-comentario') && doc.getElementById('form-notificacion')
+    && doc.getElementById('confirmar-decision-correo')
+    && !doc.getElementById('btn-aplicar-deduccion'), 'editor de decisión y aviso manual disponibles, sin acción Aplicar');
   ok(!doc.getElementById('area-decision').hidden && !doc.getElementById('comentario-correccion').disabled
     && !doc.getElementById('vista-previa-correo').open, 'comentario disponible y vista previa plegada al abrir');
   const selectorCorreo = doc.getElementById('correo-plantilla');
@@ -278,13 +279,18 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
     'consultar la plantilla de rechazo no modifica el tramite ni envia correo');
   doc.getElementById('btn-rechazar').click();
   ok(!reqs.some(r => r.url.endsWith('/rechazar'))
+    && !doc.getElementById('editor-decision-correo').hidden
+    && doc.getElementById('comentario-correccion').required,
+  'rechazar abre el editor y exige el motivo antes de llamar a la API');
+  doc.getElementById('confirmar-decision-correo').click();
+  ok(!reqs.some(r => r.url.endsWith('/rechazar'))
     && doc.getElementById('comentario-correccion').getAttribute('aria-invalid') === 'true',
-  'rechazar sin motivo valida el campo antes de llamar a la API');
+  'rechazar sin motivo no llama a la API y muestra la validación');
   comentar('  Falta documento <script>window.xssCorreo=1</script>\nAdjuntelo de nuevo.  ');
   ok(txt(doc.getElementById('correo-comentario')).includes('<script>')
     && !doc.querySelector('#correo-comentario script') && w.xssCorreo === undefined,
   'la vista previa refleja el comentario como texto seguro');
-  doc.getElementById('btn-rechazar').click();
+  doc.getElementById('confirmar-decision-correo').click();
   await terminarDecision();
   const putRech = reqs.filter(r => r.url === '/api/solicitudes/101/rechazar');
   ok(putRech.length === 1 && putRech[0].headers['X-CSRF-TOKEN'] === 'tok-adm-1'
@@ -294,7 +300,8 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   await abrirDetalle(101);
   retenerAprobacion = true;
   doc.getElementById('btn-aprobar').click();
-  doc.getElementById('btn-aprobar').click();
+  doc.getElementById('confirmar-decision-correo').click();
+  doc.getElementById('confirmar-decision-correo').click();
   doc.getElementById('btn-rechazar').click();
   await espera(() => typeof resolverAprobacion === 'function');
   ok(reqs.filter(r => r.url === '/api/solicitudes/101/aprobar').length === 1
@@ -311,17 +318,21 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
     'confirma la decision y el inicio del aviso sin asegurar su entrega final');
 
   await abrirDetalle(101);
-  comentar('  Documentacion revisada  ');
   doc.getElementById('btn-aprobar').click();
+  doc.getElementById('agregar-comentario').click();
+  comentar('  Documentacion revisada  ');
+  doc.getElementById('confirmar-decision-correo').click();
   await terminarDecision();
   const aceptaciones = reqs.filter(r => r.url === '/api/solicitudes/101/aprobar');
   ok(aceptaciones.length === 2 && aceptaciones[1].cuerpo.comentario === 'Documentacion revisada',
     'aceptar con comentario usa el mismo campo y el endpoint automatico');
 
   await abrirDetalle(101);
+  doc.getElementById('btn-aprobar').click();
+  doc.getElementById('agregar-comentario').click();
   comentar('Comentario que debe conservarse');
   fallarDecision = true;
-  doc.getElementById('btn-aprobar').click();
+  doc.getElementById('confirmar-decision-correo').click();
   await terminarDecision();
   ok(doc.getElementById('modal-detalle').classList.contains('activo')
     && doc.getElementById('comentario-correccion').value === 'Comentario que debe conservarse'
@@ -329,13 +340,15 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
     && txt(doc.getElementById('alerta-decision')).includes('No fue posible'),
   'un fallo de guardado conserva el comentario, muestra el error y permite reintentar');
   fallarDecision = false;
+  doc.getElementById('btn-aprobar').click();
+  doc.getElementById('agregar-comentario').click();
   comentar('x'.repeat(501));
   const antesDelLimite = escrituras().length;
-  doc.getElementById('btn-aprobar').click();
+  doc.getElementById('confirmar-decision-correo').click();
   ok(escrituras().length === antesDelLimite && txt(doc.getElementById('alerta-decision')).includes('500'),
     'un comentario demasiado largo se rechaza antes de modificar Oracle');
   comentar('á'.repeat(251));
-  doc.getElementById('btn-aprobar').click();
+  doc.getElementById('confirmar-decision-correo').click();
   ok(escrituras().length === antesDelLimite
     && doc.getElementById('comentario-correccion').value === 'á'.repeat(251)
     && txt(doc.getElementById('alerta-decision')).includes('acentos'),
@@ -362,6 +375,7 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   primerCaso.historial = [{ estatus: 'APLICADO', fecha: '2026-11-20T10:00:00', comentario: 'Deduccion aplicada' }];
   await abrirDetalle(101);
   ok(doc.getElementById('area-decision').hidden && txt(doc.getElementById('correo-estado')) === 'Aplicado'
+    && txt(doc.getElementById('correo-texto')) === 'La deducción de tu solicitud fue aplicada.'
     && doc.getElementById('correo-comentario-bloque').hidden && escrituras().length === antesDeConsultar,
   'consultar Aplicado muestra la plantilla sin inventar un comentario de correo ni reenviar');
   doc.querySelector('#modal-detalle [data-cerrar-detalle]').click();
@@ -370,35 +384,44 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   await abrirDetalle(102);
   ok(doc.getElementById('comentario-correccion').value === ''
     && txt(doc.getElementById('comentario-contador')) === '0 / 500'
-    && txt(doc.getElementById('correo-comentario')) === 'OK',
+    && txt(doc.getElementById('correo-comentario')) === 'OK'
+    && ![...selectorCorreo.options].some(opcion => opcion.value === 'Aplicado'),
   'al cambiar de solicitud no arrastra el comentario y muestra su propio historial');
   selectorCorreo.value = 'Cancelado';
   selectorCorreo.dispatchEvent(new w.Event('change'));
   ok(txt(doc.getElementById('correo-texto')) === 'La deducción de tu solicitud fue cancelada.'
     && doc.getElementById('correo-comentario-bloque').hidden, 'cancelacion tiene plantilla propia sin comentario obligatorio');
-  comentar('Aplicada hoy');
-  doc.getElementById('btn-aplicar-deduccion').click();
+  ok(!doc.getElementById('btn-aplicar-deduccion'), 'panel no muestra el boton Aplicar deduccion');
+  doc.getElementById('btn-cancelar-deduccion').click();
+  doc.getElementById('agregar-comentario').click();
+  comentar('Cancelada hoy');
+  doc.getElementById('confirmar-decision-correo').click();
+  await espera(() => reqs.some(r => r.url === '/api/deducciones/55/cancelar'));
   await terminarDecision();
-  const putAp = reqs.find(r => r.url === '/api/deducciones/55/aplicar');
-  ok(putAp.cuerpo.comentario === 'Aplicada hoy' && putAp.headers['X-CSRF-TOKEN'] === 'tok-adm-1',
-    'un clic aplica y envia el comentario opcional por el endpoint de deducciones');
-  await abrirDetalle(102);
-  doc.getElementById('btn-aplicar-deduccion').click();
-  await terminarDecision();
-  ok(reqs.filter(r => r.url === '/api/deducciones/55/aplicar').pop().cuerpo.comentario === null,
-    'aplicar sin comentario utiliza la plantilla sin un bloque vacio');
+  const putCanConComentario = reqs.find(r => r.url === '/api/deducciones/55/cancelar');
+  ok(putCanConComentario.cuerpo.comentario === 'Cancelada hoy'
+    && putCanConComentario.headers['X-CSRF-TOKEN'] === 'tok-adm-1',
+  'cancelar incluye el comentario opcional y CSRF');
   await abrirDetalle(102);
   doc.getElementById('btn-cancelar-deduccion').click();
+  doc.getElementById('confirmar-decision-correo').click();
   await terminarDecision();
-  ok(reqs.find(r => r.url === '/api/deducciones/55/cancelar').cuerpo.comentario === null,
-    'cancelar tambien se ejecuta directamente y admite comentario vacio');
+  ok(reqs.filter(r => r.url === '/api/deducciones/55/cancelar').pop().cuerpo.comentario === null,
+    'cancelar sin comentario conserva el valor opcional');
   await abrirDetalle(103);
   doc.getElementById('btn-reautorizar').click();
+  doc.getElementById('confirmar-decision-correo').click();
   await terminarDecision();
   ok(reqs.filter(r => r.url === '/api/solicitudes/103/aprobar').length === 1,
-    'reautorizar usa el mismo flujo directo de aprobacion');
+    'reautorizar usa el mismo flujo de aprobación con confirmación');
   ok(!reqs.some(r => r.metodo === 'POST' && r.url === '/api/notificaciones'),
     'ninguna decision dispara un segundo correo mediante el endpoint manual');
+
+  await abrirDetalle(101);
+  doc.getElementById('mensaje-notificacion').value = 'Aviso de prueba';
+  doc.getElementById('form-notificacion').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await espera(() => txt(doc.querySelector('#form-notificacion [role="status"]')).includes('no tiene un correo disponible'));
+  ok(true, 'aviso manual muestra error 422 cuando no hay correo');
   ok(t.errores.length === 0, 'panel admin sin errores JS');
 
   console.log('\n[2] Convocatorias admin (listado, filtros y edicion en <dialog>)');

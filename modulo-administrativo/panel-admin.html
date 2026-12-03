@@ -214,21 +214,7 @@
             <i class="fa fa-gavel"></i> Tomar Decisión
           </h4>
           <p class="decision-ayuda">La decisión se guardará y su aviso se enviará automáticamente al correo registrado del solicitante.</p>
-
           <div id="alerta-decision" aria-live="polite"></div>
-          <div class="form-group decision-comentario" id="grupo-comentario">
-            <label for="comentario-correccion">Comentario para el solicitante</label>
-            <textarea id="comentario-correccion" name="comentario_correccion"
-              class="form-control-itt" rows="3" maxlength="500"
-              aria-describedby="comentario-ayuda comentario-contador"
-              placeholder="Agregue una observación o, si va a rechazar, explique qué debe corregirse."></textarea>
-            <div class="decision-comentario-pie">
-              <span id="comentario-ayuda">Opcional al aceptar, aplicar o cancelar. Obligatorio al rechazar.</span>
-              <span id="comentario-contador">0 / 500</span>
-            </div>
-          </div>
-          <p id="decision-definitiva" class="decision-advertencia" hidden>La aplicación de la deducción es definitiva.</p>
-
           <div class="decision-acciones">
             <button type="button" id="btn-aprobar" class="btn-aprobar">
               <i class="fa fa-check"></i> Aceptar solicitud
@@ -242,11 +228,30 @@
             <button type="button" id="btn-cancelar-deduccion" class="btn-cancelar">
               <i class="fa fa-ban"></i> Cancelar Deducción
             </button>
-            <button type="button" id="btn-aplicar-deduccion" class="btn-aprobar">
-              <i class="fa fa-flag-checkered"></i> Aplicar Deducción
-            </button>
           </div>
           <p id="decision-progreso" class="decision-progreso" role="status" aria-live="polite"></p>
+        </section>
+
+        <section id="editor-decision-correo" class="decision-box" hidden
+          aria-labelledby="titulo-decision-correo">
+          <h4 class="decision-titulo" id="titulo-decision-correo"></h4>
+          <label>
+            <input type="checkbox" id="agregar-comentario">
+            Agregar comentario para el solicitante
+          </label>
+          <div class="form-group decision-comentario" id="grupo-comentario" hidden>
+            <label for="comentario-correccion">Comentario para el solicitante</label>
+            <textarea id="comentario-correccion" name="comentario_correccion"
+              class="form-control-itt" rows="3" maxlength="500"
+              aria-describedby="comentario-ayuda comentario-contador"
+              placeholder="Agregue una observación o, si va a rechazar, explique qué debe corregirse."></textarea>
+            <div class="decision-comentario-pie">
+              <span id="comentario-ayuda">Opcional al aprobar, reautorizar o cancelar. Obligatorio al rechazar.</span>
+              <span id="comentario-contador">0 / 500</span>
+            </div>
+          </div>
+          <button type="button" id="confirmar-decision-correo" class="btn-aprobar">Confirmar decisión</button>
+          <button type="button" id="btn-volver-decision-correo" class="btn-itt btn-secundario">Volver</button>
         </section>
 
         <details id="vista-previa-correo" class="correo-preview-wrap">
@@ -269,6 +274,16 @@
             </article>
           </div>
         </details>
+
+        <form id="form-notificacion" class="decision-box notificacion-manual-box">
+          <div class="form-group">
+            <label for="mensaje-notificacion">Aviso por correo</label>
+            <textarea id="mensaje-notificacion" name="mensaje" class="form-control-itt"
+              rows="3" maxlength="2000" required></textarea>
+          </div>
+          <button type="submit" class="btn-itt btn-secundario">Enviar aviso</button>
+          <p role="status" aria-live="polite"></p>
+        </form>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-itt btn-secundario" data-cerrar-detalle>

@@ -237,6 +237,8 @@
   gap: 8px;
 }
 
+#editor-decision-correo, #form-notificacion { margin-top: 16px; }
+
 .decision-acciones {
   display: flex;
   gap: 10px;
@@ -421,6 +423,7 @@
 .decision-box[hidden], .correo-preview-wrap[hidden], .correo-selector[hidden], .decision-advertencia[hidden], #correo-comentario-bloque[hidden] { display: none !important; }
 .decision-ayuda { margin: 0 0 14px; color: var(--itt-texto-claro); font-size: .85rem; line-height: 1.6; }
 .decision-comentario { margin-bottom: 16px; }
+#editor-decision-correo, #form-notificacion { margin-top: 16px; }
 .decision-comentario textarea { min-height: 96px; resize: vertical; }
 .decision-comentario textarea[aria-invalid="true"] { border-color: var(--itt-rojo); }
 .decision-comentario-pie { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; color: var(--itt-texto-claro); font-size: .78rem; line-height: 1.5; }
