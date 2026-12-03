@@ -1,0 +1,12 @@
+{
+  "name": "pruebas-frontend-sareduccion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pruebas JSDOM de modulo-solicitante y modulo-administrativo",
+  "scripts": {
+    "test": "node run-all.js"
+  },
+  "devDependencies": {
+    "jsdom": "^22.1.0"
+  }
+}

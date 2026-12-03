@@ -270,32 +270,6 @@ const SessionTimeout = {
   },
 };
 
-// Resalta el enlace activo del menú. Se mantiene fuera de window.ITTSecurity
-// para no sobrescribir ITTSecurity.Navegacion del módulo compartido (Equipo 1).
-const NavegacionActiva = {
-  iniciar() {
-    const actualizar = () => this.actualizar();
-    actualizar();
-    window.addEventListener('hashchange', actualizar);
-  },
-
-  actualizar() {
-    document.querySelectorAll('nav[aria-label="Navegación principal"] a[href]').forEach((link) => {
-      const target = new URL(link.href, window.location.href);
-      const active = link.getAttribute('aria-disabled') !== 'true'
-        && target.origin === window.location.origin
-        && target.pathname === window.location.pathname
-        && target.hash === window.location.hash;
-      link.classList.toggle('activo', active);
-      if (active) {
-        link.setAttribute('aria-current', 'page');
-      } else {
-        link.removeAttribute('aria-current');
-      }
-    });
-  },
-};
-
 function mensajeLogin(error) {
   if (error.payload?.error === 'CAPTCHA_INVALID') return 'La verificación de seguridad no es correcta. Intente de nuevo.';
   if (error.status === 429) return 'Demasiados intentos. Espere unos minutos e intente de nuevo.';
@@ -319,8 +293,19 @@ const Spinner = {
 };
 
 /* ─────────────────────────────────────────
-   ALERTAS EN-PÁGINA
+   ESCAPE HTML Y ALERTAS EN-PÁGINA
 ───────────────────────────────────────── */
+const Html = {
+  escapar(valor) {
+    return String(valor ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+};
+
 const Alerta = {
   mostrar(contenedorId, tipo, mensaje, duracion = 0) {
     const contenedor = document.getElementById(contenedorId);
@@ -334,8 +319,14 @@ const Alerta = {
     }[tipo] || 'fa-info-circle';
 
     const div = document.createElement('div');
-    div.className = `alerta alerta-${tipo}`;
-    div.innerHTML = `<i class="fa ${icono}"></i><span>${mensaje}</span>`;
+    div.className = `alerta alerta-${Html.escapar(tipo)}`;
+    const iconEl = document.createElement('i');
+    iconEl.className = `fa ${icono}`;
+    iconEl.setAttribute('aria-hidden', 'true');
+    const spanEl = document.createElement('span');
+    spanEl.textContent = mensaje == null ? '' : String(mensaje);
+    div.appendChild(iconEl);
+    div.appendChild(spanEl);
     contenedor.innerHTML = '';
     contenedor.appendChild(div);
 
@@ -354,6 +345,7 @@ const Alerta = {
 ───────────────────────────────────────── */
 const Modal = {
   _confirmResolve: null,
+  _cierreIniciado: false,
 
   abrir(modalId) {
     const el = document.getElementById(modalId);
@@ -371,10 +363,18 @@ const Modal = {
     }
   },
   iniciarCierre() {
+    if (this._cierreIniciado) return;
+    this._cierreIniciado = true;
     document.querySelectorAll('.modal-overlay').forEach(overlay => {
       overlay.addEventListener('click', (e) => {
         if (e.target === overlay) this.cerrar(overlay.id);
       });
+    });
+    document.querySelectorAll('[data-modal-cerrar]').forEach(btn => {
+      btn.addEventListener('click', () => this.cerrar(btn.dataset.modalCerrar));
+    });
+    document.querySelectorAll('[data-confirmar-valor]').forEach(btn => {
+      btn.addEventListener('click', () => this.resolverConfirmar(btn.dataset.confirmarValor === 'true'));
     });
   },
 
@@ -384,8 +384,13 @@ const Modal = {
     return new Promise((resolve) => {
       const tituloEl = document.getElementById('confirmar-titulo');
       const textoEl = document.getElementById('confirmar-texto');
-      if (tituloEl) tituloEl.innerHTML = `<i class="fa fa-question-circle"></i> ${titulo}`;
-      if (textoEl) textoEl.textContent = mensaje;
+      if (tituloEl) {
+        const iconEl = document.createElement('i');
+        iconEl.className = 'fa fa-question-circle';
+        iconEl.setAttribute('aria-hidden', 'true');
+        tituloEl.replaceChildren(iconEl, document.createTextNode(` ${titulo == null ? 'Confirmar acción' : String(titulo)}`));
+      }
+      if (textoEl) textoEl.textContent = mensaje == null ? '' : String(mensaje);
       this._confirmResolve = resolve;
       this.abrir('modal-confirmar');
     });
@@ -481,7 +486,6 @@ const ESTATUS_ICONO = {
 
 const PanelAdmin = {
   solicitudes: [],      // Datos cargados desde la API
-  montos: [],            // Catálogo de montos (inscripción + reinscripción)
   filtroActual: 'todos',
   filtroConvocatoria: '',
   filtroSolicitante: '',
@@ -493,45 +497,34 @@ const PanelAdmin = {
   async init() {
     const bandeja = document.getElementById('tabla-solicitudes');
     if (!bandeja) return;
-    if (!await AuthSession.requireRole('ADMIN', 'login.html', '/solicitante/login.html', 'alerta-admin')) return;
-    AuthSession.bindLogout('login.html', 'alerta-admin');
+    if (!await AuthSession.requireRole('ADMIN', 'login.html', '/solicitante/login.html', 'alerta-bandeja')) return;
+    AuthSession.bindLogout('login.html', 'alerta-bandeja');
 
     await this.cargarConvocatorias();
-    await Promise.all([this.cargarEstadisticas(), this.cargarSolicitudes(), this.cargarMontos()]);
+    await Promise.all([this.cargarEstadisticas(), this.cargarSolicitudes()]);
     this.iniciarFiltros();
     this.iniciarBuscador();
     this.iniciarOrdenamiento();
-    Modal.iniciarCierre();
-  },
-
-  /* ── Catálogo de montos base (inscripción/reinscripción) ── */
-  async cargarMontos() {
-    try {
-      this.montos = await Http.get('/montos');
-    } catch (err) {
-      this.montos = [];
-      console.warn('No se pudieron cargar los montos:', err.message);
+    this.iniciarEventosModales();
+    const tbody = bandeja.querySelector('tbody');
+    if (tbody) {
+      tbody.addEventListener('click', (e) => {
+        const boton = e.target.closest('button[data-accion][data-id]');
+        if (!boton) return;
+        const id = Number(boton.dataset.id);
+        if (!Number.isSafeInteger(id) || id <= 0) return;
+        if (boton.dataset.accion === 'detalle') this.verDetalle(id);
+        else if (boton.dataset.accion === 'respuestas') this.verRespuestas(id);
+      });
     }
-  },
-
-  /* ── Llena el <select> de monto según el tipo de solicitante ── */
-  poblarSelectMonto(tipoSolicitante) {
-    const select = document.getElementById('select-monto');
-    if (!select) return;
-    const tipoMonto = tipoSolicitante === 'ESTUDIANTE' ? 'REINSCRIPCION' : 'INSCRIPCION';
-    const opciones = (this.montos || []).filter(m => m.tipoMonto === tipoMonto);
-
-    select.innerHTML = '<option value="">Seleccione un monto…</option>' + opciones.map(m => {
-      const monto = Number(m.montoPago).toLocaleString('es-MX', { minimumFractionDigits: 2 });
-      return `<option value="${m.idMonto}">${m.idMonto} — $${monto}</option>`;
-    }).join('');
+    Modal.iniciarCierre();
   },
 
   /* ── Catálogo de convocatorias y selección inicial ── */
   async cargarConvocatorias() {
     const select = document.getElementById('filtro-convocatoria');
     try {
-      const convocatorias = await Http.get('/convocatorias');
+      const convocatorias = await ConvocatoriasAdmin.listar();
       const lista = Array.isArray(convocatorias) ? convocatorias : [];
       if (!select) return;
 
@@ -688,28 +681,30 @@ const PanelAdmin = {
       const motivo = this.hayFiltroConvocatoria
         ? 'No hay solicitudes para la convocatoria seleccionada.'
         : 'No hay solicitudes que mostrar.';
-      tbody.innerHTML = `<tr><td colspan="7" class="text-center" style="padding:24px;color:var(--itt-texto-claro)">
-        <i class="fa fa-inbox" style="font-size:2rem;display:block;margin-bottom:8px;"></i>
+      tbody.innerHTML = `<tr><td colspan="7" class="text-center tabla-estado-vacia">
+        <i class="fa fa-inbox tabla-vacia-icono"></i>
         ${motivo}</td></tr>`;
       return;
     }
 
     tbody.innerHTML = solicitudes.map(s => {
-      const badgeClass = ESTATUS_BADGE[s.estatus] || 'badge-revision';
-      const actualizado = this.formatearFecha(s.fechaActualizacion ?? s.fecha_actualizacion);
+      const id = Number(s.idSolicitud);
+      const badgeClass = Html.escapar(ESTATUS_BADGE[s.estatus] || 'badge-revision');
+      const actualizado = Html.escapar(this.formatearFecha(s.fechaActualizacion ?? s.fecha_actualizacion));
+      const idEsc = Number.isSafeInteger(id) ? id : Html.escapar(s.idSolicitud);
 
       return `<tr>
-        <td>${s.idSolicitud}</td>
-        <td>${s.nombreSolicitante || s.solicitante || '—'}</td>
-        <td>${s.tipoSolicitante   || '—'}</td>
-        <td>${s.tipoSolicitud      || '—'}</td>
+        <td>${idEsc}</td>
+        <td>${Html.escapar(s.nombreSolicitante || s.solicitante || '—')}</td>
+        <td>${Html.escapar(s.tipoSolicitante   || '—')}</td>
+        <td>${Html.escapar(s.tipoSolicitud      || '—')}</td>
         <td>${actualizado}</td>
-        <td><span class="badge-estatus ${badgeClass}">${s.estatus}</span></td>
+        <td><span class="badge-estatus ${badgeClass}">${Html.escapar(s.estatus)}</span></td>
         <td class="acciones-celda">
-          <button class="btn-itt btn-primario btn-accion-icono" onclick="PanelAdmin.verDetalle(${s.idSolicitud})" title="Ver detalle">
+          <button class="btn-itt btn-primario btn-accion-icono" data-accion="detalle" data-id="${idEsc}" title="Ver detalle">
             <i class="fa fa-eye"></i>
           </button>
-          <button class="btn-itt btn-secundario btn-accion-icono" onclick="PanelAdmin.verRespuestas(${s.idSolicitud})" title="Ver respuestas del formulario">
+          <button class="btn-itt btn-secundario btn-accion-icono" data-accion="respuestas" data-id="${idEsc}" title="Ver respuestas del formulario">
             <i class="fa fa-list-alt"></i>
           </button>
         </td>
@@ -800,20 +795,39 @@ const PanelAdmin = {
     const lista = document.getElementById('lista-respuestas');
     if (!lista) return;
     if (solicitud.respuestas && solicitud.respuestas.length) {
-      lista.innerHTML = solicitud.respuestas.map(r =>
-        `<div class="detalle-campo">
-          <label>Pregunta #${r.idPregunta}</label>
-          <div class="valor">${r.respuesta || '—'}</div>
-        </div>`
-      ).join('');
+      const filas = [...solicitud.respuestas].sort((a, b) => {
+        const ordenA = Number.isFinite(a.orden) ? a.orden : Number.MAX_SAFE_INTEGER;
+        const ordenB = Number.isFinite(b.orden) ? b.orden : Number.MAX_SAFE_INTEGER;
+        return ordenA - ordenB;
+      });
+      lista.innerHTML = filas.map(r => {
+        let respuesta = '';
+        if (r.tipoPregunta === 'OPCION_UNICA' || r.tipoPregunta === 'MIXTA') {
+          respuesta = r.opcion || 'Sin opción registrada';
+          if (r.tipoPregunta === 'MIXTA' && r.respuesta) {
+            respuesta += ` — ${r.respuesta}`;
+          }
+        } else {
+          respuesta = r.respuesta || 'Sin respuesta';
+        }
+        const etiqueta = r.obligatoria === 'S' ? 'Obligatoria' : 'Opcional';
+        const pregunta = r.pregunta || `Pregunta #${r.idPregunta || '—'}`;
+        return `<div class="detalle-campo">
+          <div class="detalle-etiqueta">${Html.escapar(pregunta)} · ${etiqueta}</div>
+          <div class="valor">${Html.escapar(respuesta)}</div>
+        </div>`;
+      }).join('');
     } else {
-      lista.innerHTML =
-        '<p style="color:var(--itt-texto-claro);font-style:italic;">Sin respuestas registradas.</p>';
+      lista.innerHTML = '<p class="texto-vacio-italica">Sin respuestas registradas.</p>';
     }
   },
 
   renderDetalle(solicitud) {
     this._solicitudActual = solicitud;
+    document.getElementById('comentario-correccion').value = '';
+    const aviso = document.getElementById('form-notificacion');
+    aviso.reset();
+    aviso.querySelector('[role="status"]').textContent = '';
 
     // Datos generales
     const campos = {
@@ -848,21 +862,20 @@ const PanelAdmin = {
         historialEl.innerHTML = solicitud.historial.map(h => {
           const { clase, icon } = ESTATUS_ICONO[h.estatus] || { clase: 'pendiente', icon: 'fa-info' };
           const comentarioHtml = h.comentario
-            ? `<div class="hist-comentario"><i class="fa fa-quote-left"></i> ${h.comentario}</div>`
+            ? `<div class="hist-comentario"><i class="fa fa-quote-left"></i> ${Html.escapar(h.comentario)}</div>`
             : '';
           return `
             <li class="historial-item">
-              <div class="historial-icono ${clase}"><i class="fa ${icon}"></i></div>
+              <div class="historial-icono ${Html.escapar(clase)}"><i class="fa ${Html.escapar(icon)}"></i></div>
               <div class="historial-info">
-                <div class="hist-titulo">${h.estatusNombre || h.estatus}</div>
-                <div class="hist-meta">${this.formatearFecha(h.fecha)} · ${h.administrador || 'Alumno'}</div>
+                <div class="hist-titulo">${Html.escapar(h.estatusNombre || h.estatus)}</div>
+                <div class="hist-meta">${Html.escapar(this.formatearFecha(h.fecha))} · ${Html.escapar(h.administrador || 'Alumno')}</div>
                 ${comentarioHtml}
               </div>
             </li>`;
         }).join('');
       } else {
-        historialEl.innerHTML =
-          '<li style="color:var(--itt-texto-claro);font-style:italic;padding:8px 0;">Sin historial registrado.</li>';
+        historialEl.innerHTML = '<li class="historial-vacio">Sin historial registrado.</li>';
       }
     }
 
@@ -876,32 +889,123 @@ const PanelAdmin = {
     if (!bloque || !contenido) return;
 
     if (!deduccion) {
-      bloque.style.display = 'none';
+      bloque.hidden = true;
       return;
     }
-    bloque.style.display = '';
+    bloque.hidden = false;
 
     const monto = (valor) => valor == null ? '—' : `$${Number(valor).toLocaleString('es-MX', { minimumFractionDigits: 2 })}`;
     contenido.innerHTML = `
       <div class="detalle-campo">
-        <label>Monto de pago</label>
+        <div class="detalle-etiqueta">Monto de pago</div>
         <div class="valor">${monto(deduccion.montoPago)}</div>
       </div>
       <div class="detalle-campo">
-        <label>Deducción</label>
+        <div class="detalle-etiqueta">Deducción</div>
         <div class="valor">${monto(deduccion.montoDeduccion)}</div>
       </div>
       <div class="detalle-campo">
-        <label>Monto final</label>
+        <div class="detalle-etiqueta">Monto final</div>
         <div class="valor">${monto(deduccion.montoFinal)}</div>
       </div>
       <div class="detalle-campo">
-        <label>Estatus deducción</label>
-        <div class="valor">${deduccion.estatus || '—'}</div>
+        <div class="detalle-etiqueta">Estatus deducción</div>
+        <div class="valor">${Html.escapar(deduccion.estatus || '—')}</div>
       </div>`;
   },
 
+  /* ── Eventos de botones y formularios dentro de modales (sin inline handlers) ── */
+  iniciarEventosModales() {
+    document.querySelectorAll('[data-cerrar-detalle]').forEach(btn => {
+      btn.addEventListener('click', () => this.cerrarDetalle());
+    });
+    document.getElementById('btn-aprobar')?.addEventListener('click', () => this.aprobar());
+    document.getElementById('btn-rechazar')?.addEventListener('click', () => this.solicitarCorreccion());
+    document.getElementById('btn-reautorizar')?.addEventListener('click', () => this.reautorizar());
+    document.getElementById('btn-cancelar-deduccion')?.addEventListener('click', () => this.cancelarDeduccion());
+    document.getElementById('btn-aplicar-deduccion')?.addEventListener('click', () => this.aplicarDeduccion());
+    document.getElementById('agregar-comentario')?.addEventListener('change', () => this.alternarComentario());
+    document.getElementById('comentario-correccion')?.addEventListener('input', () => this.actualizarVistaCorreo());
+    document.getElementById('confirmar-decision-correo')?.addEventListener('click', () => this.confirmarDecisionCorreo());
+    document.getElementById('btn-volver-decision-correo')?.addEventListener('click', () => this.cerrarEditorCorreo());
+    document.getElementById('form-notificacion')?.addEventListener('submit', (e) => Notificaciones.enviarManual(e));
+  },
+
   /* ── Muestra u oculta botones según el estatus de la solicitud ── */
+  aprobar() { this.prepararCorreo('Autorizado', 'ejecutarAprobacion'); },
+  reautorizar() { this.prepararCorreo('Autorizado', 'ejecutarReautorizacion'); },
+  solicitarCorreccion() { this.prepararCorreo('Rechazado', 'ejecutarRechazo'); },
+  cancelarDeduccion() { this.prepararCorreo('Cancelado', 'ejecutarCancelacion'); },
+  aplicarDeduccion() { this.prepararCorreo('Aplicado', 'ejecutarAplicacion'); },
+
+  prepararCorreo(estado, accion) {
+    if (!this._solicitudActual) return;
+    this._decisionCorreo = { estado, accion };
+    const obligatorio = estado === 'Rechazado';
+    const casilla = document.getElementById('agregar-comentario');
+    casilla.checked = obligatorio;
+    casilla.disabled = obligatorio;
+    document.getElementById('titulo-decision-correo').textContent =
+      estado === 'Aplicado' ? 'Aplicar deducción · cambio definitivo' : 'Confirmar ' + estado.toLowerCase();
+    document.getElementById('editor-decision-correo').hidden = false;
+    document.querySelector('.decision-acciones').hidden = true;
+    this.alternarComentario();
+    document.getElementById('editor-decision-correo').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+
+  alternarComentario() {
+    const mostrar = document.getElementById('agregar-comentario').checked;
+    const campo = document.getElementById('comentario-correccion');
+    document.getElementById('grupo-comentario').hidden = !mostrar;
+    document.getElementById('grupo-comentario').style.display = mostrar ? '' : 'none';
+    campo.required = this._decisionCorreo?.estado === 'Rechazado';
+    if (!mostrar) campo.value = '';
+    this.actualizarVistaCorreo();
+  },
+
+  cerrarEditorCorreo() {
+    this._decisionCorreo = null;
+    document.getElementById('editor-decision-correo').hidden = true;
+    document.querySelector('.decision-acciones').hidden = false;
+    document.getElementById('comentario-correccion').value = '';
+  },
+
+  async confirmarDecisionCorreo() {
+    const decision = this._decisionCorreo;
+    if (!decision) return;
+    const comentario = document.getElementById('comentario-correccion');
+    if (decision.estado === 'Rechazado' && !comentario.value.trim()) {
+      comentario.setCustomValidity('Indique el motivo del rechazo.');
+      comentario.reportValidity();
+      comentario.setCustomValidity('');
+      return;
+    }
+    const boton = document.getElementById('confirmar-decision-correo');
+    boton.disabled = true;
+    try {
+      await this[decision.accion]();
+    } finally {
+      boton.disabled = false;
+    }
+  },
+
+  actualizarVistaCorreo() {
+    const estado = this._decisionCorreo?.estado || 'Autorizado';
+    const textos = {
+      Autorizado: 'Tu solicitud fue aprobada.',
+      Rechazado: 'Tu solicitud fue rechazada.',
+      Aplicado: 'La deducción de tu solicitud fue aplicada.',
+      Cancelado: 'La deducción de tu solicitud fue cancelada.',
+    };
+    const comentario = document.getElementById('comentario-correccion').value.trim();
+    document.getElementById('correo-asunto').textContent =
+      'Solicitud ' + this._solicitudActual.idSolicitud;
+    document.getElementById('correo-estado').textContent = estado;
+    document.getElementById('correo-texto').textContent = textos[estado];
+    document.getElementById('correo-comentario').textContent = comentario;
+    document.getElementById('correo-comentario-bloque').hidden = !comentario;
+  },
+
   ajustarAcciones(solicitud) {
     const botones = {
       aprobar:     document.getElementById('btn-aprobar'),
@@ -911,36 +1015,30 @@ const PanelAdmin = {
       aplicar:     document.getElementById('btn-aplicar-deduccion'),
     };
     const grupoComentario = document.getElementById('grupo-comentario');
-    const grupoMonto = document.getElementById('grupo-monto');
     const areaDecision = document.getElementById('area-decision');
 
+    this.cerrarEditorCorreo();
     const esPendiente  = solicitud.estatus === 'PENDIENTE';
     const esCancelado  = solicitud.estatus === 'CANCELADO';
     const esAutorizado = solicitud.estatus === 'AUTORIZADO' && solicitud.deduccion;
 
     Object.values(botones).forEach(b => { if (b) b.style.display = 'none'; });
     if (grupoComentario) grupoComentario.style.display = 'none';
-    if (grupoMonto) grupoMonto.style.display = 'none';
     if (areaDecision) areaDecision.style.display = (esPendiente || esCancelado || esAutorizado) ? '' : 'none';
-
-    if (esPendiente || esCancelado) {
-      this.poblarSelectMonto(solicitud.tipoSolicitante);
-      if (grupoMonto) grupoMonto.style.display = '';
-    }
 
     if (esPendiente) {
       if (botones.aprobar)  botones.aprobar.style.display = '';
       if (botones.rechazar) botones.rechazar.style.display = '';
-      if (grupoComentario)  grupoComentario.style.display = '';
+
     }
     if (esCancelado) {
       if (botones.reautorizar) botones.reautorizar.style.display = '';
-      if (grupoComentario)     grupoComentario.style.display = '';
+
     }
     if (esAutorizado) {
       if (botones.cancelar) botones.cancelar.style.display = '';
       if (botones.aplicar)  botones.aplicar.style.display = '';
-      if (grupoComentario)  grupoComentario.style.display = '';
+
     }
   },
 
@@ -950,8 +1048,6 @@ const PanelAdmin = {
     this._solicitudActual = null;
     const comentario = document.getElementById('comentario-correccion');
     if (comentario) comentario.value = '';
-    const selectMonto = document.getElementById('select-monto');
-    if (selectMonto) selectMonto.value = '';
     Alerta.limpiar('alerta-decision');
   },
 
@@ -959,14 +1055,14 @@ const PanelAdmin = {
      Ambas pegan al mismo endpoint /aprobar: es la misma operación de BD
      (autorizar_deduccion), solo cambia el texto mostrado en el panel.
      El comentario es opcional para estas dos operaciones. ── */
-  async aprobar() {
+  async ejecutarAprobacion() {
     return this._autorizarComun(
       '¿Confirma la aprobación de esta solicitud? Se autorizará la deducción.',
       'Solicitud aprobada correctamente.'
     );
   },
 
-  async reautorizar() {
+  async ejecutarReautorizacion() {
     return this._autorizarComun(
       '¿Confirma reautorizar la deducción de esta solicitud cancelada?',
       'Deducción reautorizada correctamente.'
@@ -975,22 +1071,10 @@ const PanelAdmin = {
 
   async _autorizarComun(mensajeConfirm, mensajeExito) {
     if (!this._solicitudActual) return;
-    const idMonto = document.getElementById('select-monto')?.value;
-    if (!idMonto) {
-      Alerta.mostrar('alerta-decision', 'advertencia', 'Seleccione el monto base a utilizar.');
-      return;
-    }
     // El comentario es opcional al aprobar o reautorizar; solo rechazar lo exige.
     const comentario = document.getElementById('comentario-correccion')?.value?.trim() || null;
-    if (!await Modal.confirmar(mensajeConfirm)) return;
-
     const idActual = this._solicitudActual.idSolicitud;
-    const esEstudiante = this._solicitudActual.tipoSolicitante === 'ESTUDIANTE';
-    const body = {
-      comentario,
-      idMontoInscripcion: esEstudiante ? null : Number(idMonto),
-      idMontoReinscripcion: esEstudiante ? Number(idMonto) : null,
-    };
+    const body = { comentario };
     Spinner.show();
     try {
       await Http.put(`/solicitudes/${idActual}/aprobar`, body);
@@ -1006,7 +1090,7 @@ const PanelAdmin = {
   },
 
   /* ── Decisión: Rechazar / solicitar corrección ── */
-  async solicitarCorreccion() {
+  async ejecutarRechazo() {
     if (!this._solicitudActual) return;
     const comentario = document.getElementById('comentario-correccion')?.value?.trim();
     if (!comentario) {
@@ -1031,10 +1115,10 @@ const PanelAdmin = {
 
   /* ── Decisión: Cancelar deducción de una solicitud AUTORIZADA ──
      El comentario es opcional; si se escribe, se guarda en el historial. ── */
-  async cancelarDeduccion() {
+  async ejecutarCancelacion() {
     if (!this._solicitudActual || !this._solicitudActual.deduccion) return;
     const comentario = document.getElementById('comentario-correccion')?.value?.trim() || null;
-    if (!await Modal.confirmar('¿Confirma cancelar la deducción autorizada? La solicitud pasará a CANCELADO.')) return;
+
 
     const idDeduccion = this._solicitudActual.deduccion.idDeduccion;
     Spinner.show();
@@ -1052,15 +1136,17 @@ const PanelAdmin = {
   },
 
   /* ── Decisión: Aplicar una deducción autorizada (estado definitivo) ──
-     No exige comentario: aplicar_deduccion no lo recibe en la BD. ── */
-  async aplicarDeduccion() {
+     El comentario opcional se incluye en el aviso por correo. ── */
+  async ejecutarAplicacion() {
     if (!this._solicitudActual || !this._solicitudActual.deduccion) return;
-    if (!await Modal.confirmar('¿Confirma aplicar esta deducción? La solicitud pasará a APLICADO y no podrá modificarse.')) return;
+
 
     const idDeduccion = this._solicitudActual.deduccion.idDeduccion;
     Spinner.show();
     try {
-      await Http.put(`/deducciones/${idDeduccion}/aplicar`, {});
+      await Http.put(`/deducciones/${idDeduccion}/aplicar`, {
+        comentario: document.getElementById('comentario-correccion')?.value?.trim() || null,
+      });
       this.cerrarDetalle();
       Alerta.mostrar('alerta-bandeja', 'exito', 'Deducción aplicada correctamente.', 4000);
       await this.cargarSolicitudes();
@@ -1079,13 +1165,52 @@ const PanelAdmin = {
               aquí solo se registra manualmente si es necesario)
 ───────────────────────────────────────── */
 const Notificaciones = {
-  async enviarManual(idSolicitud, mensaje) {
+  async enviarManual(event) {
+    event.preventDefault();
+    const solicitud = PanelAdmin._solicitudActual;
+    if (!solicitud) return;
+
+    const form = event.currentTarget;
+    const mensaje = form.elements.mensaje;
+    const boton = form.querySelector('button');
+    const estado = form.querySelector('[role="status"]');
+    boton.disabled = true;
+    estado.textContent = 'Enviando aviso…';
     try {
-      await Http.post(`/notificaciones`, { idSolicitud, mensaje });
-      Alerta.mostrar('alerta-bandeja', 'exito', 'Notificación enviada.', 3000);
+      await Http.post('/notificaciones', { idSolicitud: solicitud.idSolicitud, mensaje: mensaje.value });
+      if (PanelAdmin._solicitudActual === solicitud) {
+        form.reset();
+        estado.textContent = 'Aviso enviado al servidor de correo.';
+      }
     } catch (err) {
-      Alerta.mostrar('alerta-bandeja', 'error', 'Error al enviar la notificación.');
+      if (PanelAdmin._solicitudActual === solicitud) {
+        estado.textContent = err.payload?.mensaje || 'No se pudo enviar el aviso.';
+      }
+    } finally {
+      boton.disabled = false;
     }
+  },
+};
+
+/* ─────────────────────────────────────────
+   MÓDULO: GESTIÓN DE CONVOCATORIAS
+   Equipo 4
+───────────────────────────────────────── */
+const ConvocatoriasAdmin = {
+  async listar() {
+    const respuesta = await Http.get('/admin/convocatorias');
+    if (!Array.isArray(respuesta.convocatorias)) {
+      throw new Error('La respuesta del listado de convocatorias no es válida.');
+    }
+    return respuesta.convocatorias;
+  },
+
+  async consultar(idConvocatoria) {
+    const id = Number(idConvocatoria);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new Error('Seleccione un identificador de convocatoria válido.');
+    }
+    return Http.get(`/admin/convocatorias/${id}`);
   },
 };
 
@@ -1094,11 +1219,29 @@ const Notificaciones = {
 ───────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
   Modal.iniciarCierre();
-  NavegacionActiva.iniciar();
 
   const pagina = document.body.id;
   switch (pagina) {
     case 'pagina-login-admin':  LoginAdmin.init();  break;
     case 'pagina-panel-admin':  PanelAdmin.init();  break;
+    case 'pagina-convocatorias-admin':
+      (async () => {
+        const btnGuardar = document.getElementById('btnGuardarConvocatoria');
+        if (btnGuardar) {
+          btnGuardar.disabled = true;
+          btnGuardar.textContent = 'Verificando sesión...';
+        }
+        const autorizado = await AuthSession.requireRole('ADMIN', 'login.html', '/solicitante/login.html', 'alertaValidacion');
+        if (!autorizado) return;
+        AuthSession.bindLogout('login.html', 'alertaValidacion');
+        if (btnGuardar) {
+          btnGuardar.disabled = false;
+          const iconEl = document.createElement('i');
+          iconEl.className = 'fa-solid fa-floppy-disk';
+          iconEl.setAttribute('aria-hidden', 'true');
+          btnGuardar.replaceChildren(iconEl, document.createTextNode(' Guardar convocatoria'));
+        }
+      })();
+      break;
   }
 });
