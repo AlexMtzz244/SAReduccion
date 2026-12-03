@@ -245,6 +245,33 @@ CREATE TABLE Convocatorias_TipoSolicitudes (
     CONSTRAINT ck_cts_monto_deduccion CHECK (monto_deduccion >= 0)
 );
 
+-- ------------------------------------------------------------------------
+-- TABLA HISTORIAL_MONTOS_CONVOCATORIA: conserva cambios confirmados de
+-- montos oficiales por tipo de solicitud. La creacion inicial no produce historial.
+-- Equipo 4: cada fila guarda que convocatoria y tipo de solicitud cambio
+-- (Hijo de trabajador / Hijo de homologado), que administrador lo hizo,
+-- cuando, y los montos anterior y nuevo.
+--   fk_hmc_cts   : solo tipos configurados en la convocatoria.
+--   fk_hmc_admin : el administrador debe existir.
+--   ck_hmc_montos: ningun monto puede ser negativo.
+-- Las filas las inserta PKG_ADMINISTRADOR.actualizar_monto_oficial y se
+-- consultan con PKG_ADMINISTRADOR.listar_historial_montos.
+-- ------------------------------------------------------------------------
+CREATE TABLE Historial_Montos_Convocatoria (
+    id_historial_monto  NUMBER(10)    CONSTRAINT pk_historial_montos_conv PRIMARY KEY,
+    id_convocatoria     NUMBER(10)    NOT NULL,
+    id_tipo_solicitud   NUMBER(10)    NOT NULL,
+    id_administrador    VARCHAR2(10)  NOT NULL,
+    fecha_registro      DATE          DEFAULT SYSDATE NOT NULL,
+    monto_anterior      NUMBER(10,2)  NOT NULL,
+    monto_nuevo         NUMBER(10,2)  NOT NULL,
+    CONSTRAINT fk_hmc_cts FOREIGN KEY (id_convocatoria, id_tipo_solicitud)
+        REFERENCES Convocatorias_TipoSolicitudes(id_convocatoria, id_tipo_solicitud),
+    CONSTRAINT fk_hmc_admin FOREIGN KEY (id_administrador)
+        REFERENCES Administradores(id_administrador),
+    CONSTRAINT ck_hmc_montos CHECK (monto_anterior >= 0 AND monto_nuevo >= 0)
+);
+
 -- ================================================================
 -- FORMULARIOS Y PREGUNTAS
 -- ================================================================
@@ -562,6 +589,10 @@ CREATE SEQUENCE seq_estatus_deducciones START WITH 6 INCREMENT BY 1;
 -- Secuencia seq_convocatorias: proporciona identificadores automáticos para nuevos registros.
 CREATE SEQUENCE seq_convocatorias START WITH 1 INCREMENT BY 1;
 CREATE SEQUENCE seq_historial_convocatorias START WITH 1 INCREMENT BY 1;
+-- Secuencia seq_historial_montos_conv: genera los identificadores de
+-- Historial_Montos_Convocatoria (la usan trg_hist_montos_conv_bi y
+-- actualizar_monto_oficial).
+CREATE SEQUENCE seq_historial_montos_conv START WITH 1 INCREMENT BY 1;
 -- Secuencia seq_formularios: inicia en 3 porque este script inserta los ids 1 y 2.
 CREATE SEQUENCE seq_formularios START WITH 3 INCREMENT BY 1;
 -- Secuencia seq_preguntas: proporciona identificadores automáticos para nuevos registros.
@@ -654,6 +685,18 @@ BEFORE INSERT ON Historial_Convocatorias FOR EACH ROW
 BEGIN
     IF :NEW.id_historial_convocatoria IS NULL THEN
         :NEW.id_historial_convocatoria := seq_historial_convocatorias.NEXTVAL;
+    END IF;
+END;
+/
+
+-- TRIGGER trg_hist_montos_conv_bi: identificador del historial de montos.
+-- Antes de insertar, si id_historial_monto llega nulo le asigna el siguiente
+-- valor de seq_historial_montos_conv.
+CREATE OR REPLACE TRIGGER trg_hist_montos_conv_bi
+BEFORE INSERT ON Historial_Montos_Convocatoria FOR EACH ROW
+BEGIN
+    IF :NEW.id_historial_monto IS NULL THEN
+        :NEW.id_historial_monto := seq_historial_montos_conv.NEXTVAL;
     END IF;
 END;
 /

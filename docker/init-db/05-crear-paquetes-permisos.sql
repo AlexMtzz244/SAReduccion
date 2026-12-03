@@ -484,6 +484,14 @@ CREATE OR REPLACE PACKAGE PKG_ADMINISTRADOR AUTHID DEFINER AS
     p_trabajador_mod OUT NUMBER,
     p_homologado_mod OUT NUMBER
   );
+
+  -- Equipo 4: consulta el historial de cambios de montos oficiales de una
+  -- convocatoria (ver implementacion en el cuerpo del paquete).
+  PROCEDURE listar_historial_montos(
+    p_id_administrador VARCHAR2,
+    p_convocatoria NUMBER,
+    p_resultado OUT SYS_REFCURSOR
+  );
 END PKG_ADMINISTRADOR;
 /
 
@@ -737,6 +745,61 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
   PKG_SOLICITUDES_CORE.registrar_deduccion(p_deduccion,p_id_administrador);
  EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_aplicar; RAISE;
  END;
+ ----------------------
+ -- >>> MÉTODO DE REFERENCIA QUE QUEDA ENCIMA (NO BORRAR, SOLO UBICAR) <<<
+ -- PROCEDURE aplicar_deduccion(p_id_administrador VARCHAR2,p_deduccion NUMBER) IS
+ --   ...
+ -- EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_aplicar; RAISE;
+ -- END;
+
+ -- Equipo 4: valida duracion maxima de 1 anio (365 dias) y que todas las fechas
+ -- coincidan con el rango exacto del periodo y anio academico:
+ --   Periodo 1 (Agosto - Diciembre): 01/08/anio a 31/12/anio
+ --   Periodo 2 (Enero - Junio)     : 01/01/anio a 30/06/anio
+ PROCEDURE validar_rango_periodo_conv(
+   p_periodo NUMBER,
+   p_anio NUMBER,
+   p_inicio DATE,
+   p_fin DATE,
+   p_limite_autorizacion DATE,
+   p_limite_aplicacion DATE,
+   p_codigo_error NUMBER
+ ) IS
+   v_min DATE;
+   v_max DATE;
+ BEGIN
+   IF (TRUNC(p_limite_aplicacion) - TRUNC(p_inicio)) > 365 THEN
+     RAISE_APPLICATION_ERROR(p_codigo_error, 'La convocatoria no puede durar mas de un anio');
+   END IF;
+   IF p_periodo = 1 THEN
+     v_min := TO_DATE(TO_CHAR(p_anio) || '-08-01', 'YYYY-MM-DD');
+     v_max := TO_DATE(TO_CHAR(p_anio) || '-12-31', 'YYYY-MM-DD');
+   ELSIF p_periodo = 2 THEN
+     v_min := TO_DATE(TO_CHAR(p_anio) || '-01-01', 'YYYY-MM-DD');
+     v_max := TO_DATE(TO_CHAR(p_anio) || '-06-30', 'YYYY-MM-DD');
+   ELSE
+     RAISE_APPLICATION_ERROR(p_codigo_error, 'Periodo academico invalido');
+   END IF;
+   IF TRUNC(p_inicio) < v_min OR TRUNC(p_inicio) > v_max
+      OR TRUNC(p_fin) < v_min OR TRUNC(p_fin) > v_max
+      OR TRUNC(p_limite_autorizacion) < v_min OR TRUNC(p_limite_autorizacion) > v_max
+      OR TRUNC(p_limite_aplicacion) < v_min OR TRUNC(p_limite_aplicacion) > v_max THEN
+     IF p_periodo = 2 THEN
+       RAISE_APPLICATION_ERROR(
+         p_codigo_error,
+         'Las fechas del periodo Enero-Junio ' || p_anio ||
+         ' deben estar entre el 01/01/' || p_anio || ' y el 30/06/' || p_anio
+       );
+     ELSE
+       RAISE_APPLICATION_ERROR(
+         p_codigo_error,
+         'Las fechas del periodo Agosto-Diciembre ' || p_anio ||
+         ' deben estar entre el 01/08/' || p_anio || ' y el 31/12/' || p_anio
+       );
+     END IF;
+   END IF;
+ END;
+
  PROCEDURE actualizar_fechas_convocatoria(p_id_administrador VARCHAR2,p_convocatoria NUMBER,
    p_inicio DATE,p_fin DATE,p_limite_autorizacion DATE,p_limite_aplicacion DATE) IS
   c Convocatorias%ROWTYPE;v_n NUMBER;
@@ -751,6 +814,9 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
      OR TRUNC(p_limite_autorizacion)>TRUNC(p_limite_aplicacion) THEN
    RAISE_APPLICATION_ERROR(-20883,'Orden de fechas invalido');
   END IF;
+  validar_rango_periodo_conv(
+    c.id_periodo, c.anio, p_inicio, p_fin, p_limite_autorizacion, p_limite_aplicacion, -20883
+  );
   -- No desplazar fechas para excluir movimientos ya realizados.
   SELECT COUNT(*) INTO v_n FROM Solicitudes WHERE id_convocatoria=p_convocatoria
    AND TRUNC(fecha_solicitud) NOT BETWEEN TRUNC(p_inicio) AND TRUNC(p_fin);
@@ -772,20 +838,56 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
    p_inicio,p_fin,p_limite_autorizacion,p_limite_aplicacion);
  EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_fechas; RAISE;
  END;
+-- actualizar_monto_oficial: cambia el monto oficial de un tipo de solicitud
+ -- dentro de una convocatoria.
+ -- Equipo 4 (historial de montos):
+ --   1. Lee el monto actual con SELECT ... FOR UPDATE y lo guarda en
+ --      v_monto_anterior. FOR UPDATE bloquea la fila para que dos
+ --      administradores no la cambien al mismo tiempo.
+ --   2. Si el tipo no esta configurado en la convocatoria lanza -20887.
+ --   3. Actualiza el monto y, solo si realmente cambio
+ --      (v_monto_anterior <> p_monto), inserta el registro en
+ --      Historial_Montos_Convocatoria. Guardar el mismo monto no genera historial.
+ --   4. Ante cualquier error regresa a sp_monto: el monto y su historial se
+ --      guardan juntos o no se guarda ninguno.
  PROCEDURE actualizar_monto_oficial(p_id_administrador VARCHAR2,p_convocatoria NUMBER,p_tipo NUMBER,p_monto NUMBER) IS
+  v_monto_anterior Convocatorias_TipoSolicitudes.monto_deduccion%TYPE;
  BEGIN
   SAVEPOINT sp_monto;
   PKG_SOLICITUDES_CORE.validar_administrador(p_id_administrador);
   comprobar_plazo(p_convocatoria,'AUTORIZAR');
   IF p_monto IS NULL OR p_monto<0 THEN RAISE_APPLICATION_ERROR(-20886,'Monto invalido'); END IF;
+  BEGIN
+   SELECT monto_deduccion INTO v_monto_anterior
+     FROM Convocatorias_TipoSolicitudes
+    WHERE id_convocatoria = p_convocatoria
+      AND id_tipo_solicitud = p_tipo
+    FOR UPDATE;
+  EXCEPTION
+   WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20887,'Tipo no configurado en convocatoria');
+  END;
   UPDATE Convocatorias_TipoSolicitudes
      SET monto_deduccion = p_monto,
          fecha_asignacion_montos = SYSDATE
    WHERE id_convocatoria = p_convocatoria
      AND id_tipo_solicitud = p_tipo;
-  IF SQL%ROWCOUNT<>1 THEN RAISE_APPLICATION_ERROR(-20887,'Tipo no configurado en convocatoria'); END IF;
+  IF v_monto_anterior <> p_monto THEN
+   INSERT INTO Historial_Montos_Convocatoria(
+     id_historial_monto,id_convocatoria,id_tipo_solicitud,
+     id_administrador,monto_anterior,monto_nuevo)
+   VALUES(
+     seq_historial_montos_conv.NEXTVAL,p_convocatoria,p_tipo,
+     p_id_administrador,v_monto_anterior,p_monto);
+  END IF;
  EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_monto; RAISE;
  END;
+------------------------
+ -- >>> MÉTODO DE REFERENCIA QUE QUEDA ENCIMA (NO BORRAR, SOLO UBICAR) <<<
+ -- PROCEDURE actualizar_monto_oficial(p_id_administrador VARCHAR2,p_convocatoria NUMBER,p_tipo NUMBER,p_monto NUMBER) IS
+ --   ...
+ -- EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_monto; RAISE;
+ -- END;
 
  PROCEDURE crear_convocatoria(p_id_administrador VARCHAR2,p_periodo NUMBER,p_anio NUMBER,
     p_inicio DATE,p_fin DATE,p_limite_autorizacion DATE,p_limite_aplicacion DATE,
@@ -807,6 +909,9 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
        TRUNC(p_limite_autorizacion)>TRUNC(p_limite_aplicacion) THEN
       RAISE_APPLICATION_ERROR(-20911,'Fechas de convocatoria invalidas');
     END IF;
+    validar_rango_periodo_conv(
+      p_periodo, p_anio, p_inicio, p_fin, p_limite_autorizacion, p_limite_aplicacion, -20911
+    );
     -- No crear convocatorias cuya configuracion de montos ya este cerrada.
     IF TRUNC(p_limite_autorizacion)<TRUNC(SYSDATE) THEN
       RAISE_APPLICATION_ERROR(-20912,'Plazo de autorizacion ya vencido');
@@ -905,6 +1010,9 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
     g_baja_convocatoria := p_convocatoria;
     DELETE FROM Historial_Convocatorias
      WHERE id_convocatoria=p_convocatoria;
+    -- Equipo 4: retirar historial de montos antes de borrar Convocatorias_TipoSolicitudes (FK fk_hmc_cts).
+    DELETE FROM Historial_Montos_Convocatoria
+     WHERE id_convocatoria=p_convocatoria;
     DELETE FROM Convocatorias_TipoSolicitudes
      WHERE id_convocatoria=p_convocatoria;
     DELETE FROM Convocatorias
@@ -967,6 +1075,32 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
     WHEN OTHERS THEN
       ROLLBACK TO sp_act_conv_e4;
       RAISE;
+END;
+-- listar_historial_montos (Equipo 4): devuelve en p_resultado el historial
+  -- de cambios de montos oficiales de una convocatoria.
+  --   - Valida que quien consulta sea administrador.
+  --   - Si la convocatoria no existe lanza -20915.
+  --   - Une Tipo_Solicitudes (nombre del tipo) y Administradores (nombre
+  --     completo) y ordena del cambio mas reciente al mas antiguo.
+  -- Lo usa ConvocatoriaGestionRepository.listarHistorialMontos.
+  PROCEDURE listar_historial_montos(p_id_administrador VARCHAR2,p_convocatoria NUMBER,
+    p_resultado OUT SYS_REFCURSOR) IS
+    v_n NUMBER;
+  BEGIN
+    PKG_SOLICITUDES_CORE.validar_administrador(p_id_administrador);
+    SELECT COUNT(*) INTO v_n FROM Convocatorias WHERE id_convocatoria=p_convocatoria;
+    IF v_n<>1 THEN RAISE_APPLICATION_ERROR(-20915,'Convocatoria no registrada'); END IF;
+    OPEN p_resultado FOR
+      SELECT h.id_historial_monto,h.id_convocatoria,h.id_tipo_solicitud,
+             t.nombre AS tipo_solicitud_nombre,h.id_administrador,
+             TRIM(adm.nombre||' '||adm.primer_apellido||
+               CASE WHEN adm.segundo_apellido IS NOT NULL THEN ' '||adm.segundo_apellido ELSE '' END) AS administrador_nombre,
+             h.fecha_registro,h.monto_anterior,h.monto_nuevo
+      FROM Historial_Montos_Convocatoria h
+      JOIN Tipo_Solicitudes t ON t.id_tipo_solicitud=h.id_tipo_solicitud
+      LEFT JOIN Administradores adm ON adm.id_administrador=h.id_administrador
+      WHERE h.id_convocatoria=p_convocatoria
+      ORDER BY h.fecha_registro DESC,h.id_historial_monto DESC;
   END;
 END PKG_ADMINISTRADOR;
 /
