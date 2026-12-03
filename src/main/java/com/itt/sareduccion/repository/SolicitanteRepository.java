@@ -146,7 +146,20 @@ public class SolicitanteRepository {
             }
         });
     }
-
+    /** TEMPORAL (prueba de PDF): aplica la deduccion autorizada propia (pasa a APLICADO). */
+    public void aplicarDeduccion(IdentidadSolicitante identidad, long idSolicitud) {
+        ejecutarEscritura(connection -> {
+            String llamada = identidad.esEstudiante()
+                    ? "{call " + ESTUDIANTE + "aplicar_deduccion_propia(?, ?)}"
+                    : "{call " + ASPIRANTE + "aplicar_deduccion_propia(?, ?, ?, ?)}";
+            try (CallableStatement statement = connection.prepareCall(llamada)) {
+                int siguiente = enlazarIdentidad(statement, identidad);
+                statement.setLong(siguiente, idSolicitud);
+                statement.execute();
+            }
+        });
+    }
+    
     private <T> List<T> consultar(IdentidadSolicitante identidad, String procedimiento, FilaMapper<T> mapper) {
         return jdbcTemplate.execute((ConnectionCallback<List<T>>) connection -> {
             String llamada = identidad.esEstudiante()
