@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Acceso Administrativo | SAReducción ITT</title>
+  <link rel="icon" type="image/png" href="img/logo.png" />
   <meta name="description" content="Acceso exclusivo para el personal administrativo de la Subdirección Académica del Instituto Tecnológico de Toluca." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -25,19 +26,19 @@
     <div class="login-admin-card">
 
       <!-- Badge de área -->
-      <div style="text-align:center;margin-bottom:16px;">
+      <div class="login-admin-centrado">
         <span class="badge-admin">
           <i class="fa fa-shield"></i> Panel Administrativo
         </span>
       </div>
 
       <!-- Logo ITT -->
-      <div style="text-align:center;margin-bottom:16px;">
-        <img src="img/logo.png" alt="Instituto Tecnológico de Toluca" style="max-height:115px;" />
+      <div class="login-admin-centrado">
+        <img src="img/logo.png" alt="Instituto Tecnológico de Toluca" class="login-admin-logo" />
       </div>
 
-      <h1 style="text-align:center;font-size:1.65rem;margin-bottom:7px;color:#333;">SAReducción</h1>
-      <p style="text-align:center;font-size:1.1rem;color:var(--itt-texto-claro);margin-bottom:34px;">
+      <h1 class="login-admin-titulo">SAReducción</h1>
+      <p class="login-admin-subtitulo">
         Subdirección Académica<br />
         <strong>Instituto Tecnológico de Toluca</strong>
       </p>
@@ -49,14 +50,13 @@
       <form id="form-login-admin" novalidate>
         <div class="form-group">
           <label for="usuario-admin">Usuario Administrativo <span class="requerido">*</span></label>
-          <div style="position:relative;">
-            <i class="fa fa-user" style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--itt-texto-claro);"></i>
+          <div class="input-con-icono">
+            <i class="fa fa-user"></i>
             <input
               type="text"
               id="usuario-admin"
               name="usuario-admin"
               class="form-control-itt"
-              style="padding-left:34px;"
               placeholder="ID de administrador"
               autocomplete="username"
               required
@@ -67,14 +67,13 @@
 
         <div class="form-group">
           <label for="password-admin">Contraseña <span class="requerido">*</span></label>
-          <div style="position:relative;">
-            <i class="fa fa-lock" style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--itt-texto-claro);"></i>
+          <div class="input-con-icono">
+            <i class="fa fa-lock"></i>
             <input
               type="password"
               id="password-admin"
               name="password-admin"
               class="form-control-itt"
-              style="padding-left:34px;"
               placeholder="Contraseña"
               autocomplete="current-password"
               required
@@ -86,12 +85,12 @@
         <!-- Captcha con alternativa accesible (Equipo 1) -->
         <div id="captcha-login-admin" data-itt-captcha></div>
 
-        <button type="submit" id="btn-login-admin" class="btn-itt btn-primario w-100" style="margin-top:12px;justify-content:center;">
+        <button type="submit" id="btn-login-admin" class="btn-itt btn-primario w-100 btn-login-admin">
           <i class="fa fa-sign-in"></i> Acceder al Panel
         </button>
       </form>
 
-      <p style="text-align:center;margin-top:24px;font-size:1rem;color:var(--itt-texto-claro);">
+      <p class="login-admin-aviso">
         Acceso restringido a personal autorizado de la<br /><strong>Subdirección Académica</strong>.
       </p>
     </div>

@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Administrar convocatorias | SAReduccion - ITToluca</title>
+    <link rel="icon" type="image/png" href="img/logo.png" />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/itt-base.css" />
+    <link rel="stylesheet" href="css/administrativo.css" />
+    <link rel="stylesheet" href="css/convocatorias.css" />
+    <link rel="stylesheet" href="/compartido/css/itt-security.css" />
+  </head>
+  <body id="pagina-listado-convocatorias">
+    <header class="itt-header">
+      <div class="itt-header-top">
+        <img
+          src="img/header.png"
+          alt="Tecnológico Nacional de México – Instituto Tecnológico de Toluca"
+          class="logo-header"
+        />
+      </div>
+      <nav class="itt-navbar" data-itt-nav aria-label="Navegación administrativa"></nav>
+    </header>
+    <div class="main-wrapper">
+      <div class="convocatorias-page-header">
+        <div class="convocatorias-page-heading">
+          <h2 class="page-title-itt">
+            <i class="fa-solid fa-list"></i> Administrar convocatorias
+          </h2>
+          <p class="page-subtitle-itt">
+            Consulta las convocatorias registradas y sus fechas y montos de
+            reducción.
+          </p>
+        </div>
+
+        <div
+          class="btn-group mode-switch-group"
+          role="group"
+          aria-label="Navegación de convocatorias"
+        >
+          <a
+            href="convocatorias-crear-editar.html"
+            class="btn btn-mode-inactive"
+          >
+            <i class="fa-solid fa-plus me-1"></i>
+            Crear convocatoria
+          </a>
+
+          <a
+            href="convocatorias-admin.html"
+            class="btn btn-mode-active"
+            aria-current="page"
+          >
+            <i class="fa-solid fa-list me-1"></i>
+            Administrar convocatorias
+          </a>
+
+          <a href="historial-convocatorias.html"
+            class="btn btn-mode-inactive">
+                <i class="fa-solid fa-list me-1"></i>
+                Historial
+            </a>
+        </div>
+      </div>
+      <section class="panel-itt-card" aria-labelledby="titulo-tabla">
+        <div class="panel-itt-header">
+          <span id="titulo-tabla"
+            ><i class="fa-solid fa-table-list me-2"></i> Convocatorias
+            registradas</span
+          ><span id="contadorConvocatorias">—</span>
+        </div>
+        <div class="panel-itt-body">
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label-itt" for="buscarConvocatoria"
+                >Buscar por ID, periodo o año</label
+              ><input
+                class="form-control"
+                id="buscarConvocatoria"
+                type="search"
+                placeholder="Ej. 2027 o 41"
+              />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label-itt" for="filtroAnio"
+                >Año académico</label
+              ><select id="filtroAnio" class="form-select">
+                <option value="">Todos los años</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label-itt" for="filtroEstado">Estado</label>
+              <select id="filtroEstado" class="form-select">
+                <option value="">Todos los estados</option>
+                <option value="ACTIVA">Activa</option>
+                <option value="PROXIMA">Próxima</option>
+                <option value="CERRADA">Cerrada</option>
+                <option value="SIN_DEFINIR">Sin definir</option>
+              </select>
+            </div>
+          </div>
+          <div id="exitoListado" class="alert alert-success d-none" role="status"></div>
+          <div
+            id="alertaListado"
+            class="alert alert-danger d-none"
+            role="alert"
+          ></div>
+          <div class="table-responsive">
+            <table
+              class="table table-hover table-bordered tabla-convocatorias"
+              aria-label="Listado de convocatorias"
+            >
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Periodo</th>
+                  <th>Año</th>
+                  <th>Inicio solicitudes</th>
+                  <th>Fin solicitudes</th>
+                  <th>Límite autorización</th>
+                  <th>Límite aplicación</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="cuerpoConvocatorias">
+                <tr>
+                  <td colspan="9" class="text-center py-4">
+                    Cargando convocatorias...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="d-flex justify-content-end">
+            <button
+              id="recargarConvocatorias"
+              type="button"
+              class="btn-gray-itt"
+            >
+              <i class="fa-solid fa-rotate"></i> Actualizar listado
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <footer class="footer-blue-itt">
+      <p class="fw-semibold">
+        &copy; 2026 Instituto Tecnológico de Toluca &middot; Tecnológico
+        Nacional de México
+      </p>
+      <p class="small opacity-75">
+        Subdirección Académica &middot; Sistema de Reducción de Monto de
+        Inscripción
+      </p>
+    </footer>
+    <dialog
+      id="modalConvocatoria"
+      class="admin-dialog"
+      aria-labelledby="tituloModalConvocatoria"
+    >
+      <div class="panel-itt-header">
+        <span id="tituloModalConvocatoria">Detalle de convocatoria</span
+        ><button
+          type="button"
+          id="cerrarModalSuperior"
+          class="btn btn-sm btn-light"
+          aria-label="Cerrar"
+        >
+          &times;
+        </button>
+      </div>
+      <div class="dialog-content">
+        <p class="text-muted small">Información registrada (solo lectura).</p>
+        <div
+          id="alertaDetalle"
+          class="alert alert-danger d-none"
+          role="alert"
+        ></div>
+        <div class="row g-3" id="detalleConvocatoria">
+          <div class="col-md-6">
+            <div class="form-label-itt">Periodo</div>
+            <div class="dato-consulta" id="detPeriodo">—</div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-label-itt">Año académico</div>
+            <div class="dato-consulta" id="detAnio">—</div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-label-itt">Estado de solicitudes</div>
+            <div class="dato-consulta" id="detEstado">—</div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-label-itt">Inicio de solicitudes</div>
+            <div class="dato-consulta" id="detInicio">—</div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-label-itt">Fin de solicitudes</div>
+            <div class="dato-consulta" id="detFin">—</div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-label-itt">Límite de autorización</div>
+            <div class="dato-consulta" id="detAutorizacion">—</div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-label-itt">Límite de aplicación</div>
+            <div class="dato-consulta" id="detAplicacion">—</div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-label-itt">Monto personal interno</div>
+            <div class="dato-consulta" id="detTrabajador">—</div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-label-itt">Monto personal homologado</div>
+            <div class="dato-consulta" id="detHomologado">—</div>
+          </div>
+        </div>
+        <div class="d-flex justify-content-end mt-4">
+          <button id="cerrarModalInferior" type="button" class="btn-gray-itt">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="modalEditarConvocatoria" class="admin-dialog admin-dialog--editar" aria-labelledby="tituloEditarConvocatoria">
+      <div class="panel-itt-header">
+        <span id="tituloEditarConvocatoria">Editar convocatoria</span>
+        <button type="button" id="cerrarEditarSuperior" class="btn btn-sm btn-light" aria-label="Cerrar">&times;</button>
+      </div>
+      <form id="formEditarConvocatoria" class="dialog-content" novalidate>
+        <div id="alertaEditar" class="alert alert-danger d-none" role="alert"></div>
+        <div id="exitoEditar" class="alert alert-success d-none" role="status"></div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-4"><div class="form-label-itt">Periodo</div><div id="editarPeriodo" class="dato-consulta">—</div></div>
+          <div class="col-md-4"><div class="form-label-itt">Año académico</div><div id="editarAnio" class="dato-consulta">—</div></div>
+          <div class="col-md-4"><div class="form-label-itt">Estado</div><div id="editarEstado" class="dato-consulta">—</div></div>
+        </div>
+        <fieldset id="grupoEditarFechas" class="inner-fieldset-box mb-3">
+          <legend class="inner-box-title float-none w-auto px-1">Fechas de convocatoria</legend>
+          <p id="avisoEditarFechas" class="help-caption-itt mb-2"></p>
+          <div class="row g-3">
+            <div class="col-md-6"><label class="form-label-itt" for="editarInicio">Inicio de solicitudes</label><input class="form-control" type="date" id="editarInicio" required /></div>
+            <div class="col-md-6"><label class="form-label-itt" for="editarFin">Fin de solicitudes</label><input class="form-control" type="date" id="editarFin" required /></div>
+            <div class="col-md-6"><label class="form-label-itt" for="editarAutorizacion">Límite de autorización</label><input class="form-control" type="date" id="editarAutorizacion" required /></div>
+            <div class="col-md-6"><label class="form-label-itt" for="editarAplicacion">Límite de aplicación</label><input class="form-control" type="date" id="editarAplicacion" required /></div>
+          </div>
+        </fieldset>
+        <fieldset id="grupoEditarMontos" class="inner-fieldset-box mb-3">
+          <legend class="inner-box-title float-none w-auto px-1">Montos oficiales (MXN)</legend>
+          <p id="avisoEditarMontos" class="help-caption-itt mb-2"></p>
+          <div class="row g-3">
+            <div class="col-md-6"><label class="form-label-itt" for="editarTrabajador">Personal interno (trabajador)</label><input class="form-control" type="number" id="editarTrabajador" min="0" max="99999999.99" step="0.01" required /></div>
+            <div class="col-md-6"><label class="form-label-itt" for="editarHomologado">Personal homologado</label><input class="form-control" type="number" id="editarHomologado" min="0" max="99999999.99" step="0.01" required /></div>
+          </div>
+        </fieldset>
+        <p class="help-caption-itt">Los cambios se validarán nuevamente en el servidor antes de guardarse.</p>
+        <div class="d-flex justify-content-end gap-2 flex-wrap mt-3">
+          <button type="button" id="cancelarEditar" class="btn-gray-itt">Cancelar</button>
+          <button type="submit" id="guardarEditar" class="btn-blue-itt"><i class="fa-solid fa-floppy-disk"></i> Guardar cambios</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="/compartido/js/itt-security.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/convocatorias-admin.js"></script>
+  </body>
+</html>

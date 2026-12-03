@@ -53,8 +53,12 @@ public class SolicitudAdminService {
 
     private final AdministradorRepository administradorRepository;
 
-    public SolicitudAdminService(AdministradorRepository administradorRepository) {
+    private final NotificacionService notificacionService;
+
+    public SolicitudAdminService(AdministradorRepository administradorRepository,
+            NotificacionService notificacionService) {
         this.administradorRepository = administradorRepository;
+        this.notificacionService = notificacionService;
     }
 
     public List<SolicitudAdmin> listar(String idAdministrador, Integer estatus, Long convocatoria,
@@ -132,44 +136,21 @@ public class SolicitudAdminService {
     }
 
     public DetalleSolicitud detalle(String idAdministrador, long idSolicitud) {
-        SolicitudAdmin solicitud = buscar(idAdministrador, idSolicitud);
-        if (solicitud == null) {
+        AdministradorRepository.DetalleSolicitudData datos;
+        try {
+            datos = administradorRepository.consultarDetalle(idAdministrador, idSolicitud);
+        } catch (DataAccessException exception) {
+            throw traducirError(exception, "No se pudo consultar el detalle de la solicitud");
+        }
+        if (datos == null) {
             throw new ReglaNegocioException("Solicitud no encontrada");
         }
-
-        List<RespuestaSolicitud> respuestas = new ArrayList<RespuestaSolicitud>();
-        for (RespuestaSolicitud respuesta : administradorRepository.listarRespuestas(idAdministrador)) {
-            if (respuesta.getIdSolicitud() != null && respuesta.getIdSolicitud().longValue() == idSolicitud) {
-                respuestas.add(respuesta);
-            }
-        }
-
-        DeduccionAdmin deduccion = null;
-        for (DeduccionAdmin candidata : administradorRepository.listarDeducciones(idAdministrador)) {
-            if (candidata.getIdSolicitud() != null && candidata.getIdSolicitud().longValue() == idSolicitud) {
-                deduccion = candidata;
-                break;
-            }
-        }
-
-        List<HistorialSolicitudAdmin> historial = new ArrayList<HistorialSolicitudAdmin>();
-        for (HistorialSolicitudAdmin item : administradorRepository.listarHistorialSolicitud(idAdministrador)) {
-            if (item.getIdSolicitud() != null && item.getIdSolicitud().longValue() == idSolicitud) {
-                historial.add(item);
-            }
-        }
-
-        List<HistorialDeduccionAdmin> historialDeduccion = new ArrayList<HistorialDeduccionAdmin>();
-        if (deduccion != null && deduccion.getIdDeduccion() != null) {
-            long idDeduccion = deduccion.getIdDeduccion().longValue();
-            for (HistorialDeduccionAdmin item : administradorRepository.listarHistorialDeduccion(idAdministrador)) {
-                if (item.getIdDeduccion() != null && item.getIdDeduccion().longValue() == idDeduccion) {
-                    historialDeduccion.add(item);
-                }
-            }
-        }
-
-        return new DetalleSolicitud(solicitud, respuestas, deduccion, historial, historialDeduccion);
+        return new DetalleSolicitud(
+                datos.getSolicitud(),
+                datos.getRespuestas(),
+                datos.getDeduccion(),
+                datos.getHistorialSolicitud(),
+                datos.getHistorialDeduccion());
     }
 
     /**
@@ -177,13 +158,20 @@ public class SolicitudAdminService {
      * su deduccion. Admite solicitudes PENDIENTE o CANCELADO, igual que
      * {@code autorizar_deduccion} (el panel expone esto con dos botones
      * distintos — "Aprobar" y "Reautorizar" — pero ambos llaman este metodo).
-     * El monto se elige segun el tipo de solicitante. El comentario es
-     * opcional: si no se captura, el historial queda sin motivo.
+     * El monto base se selecciona automaticamente segun el tipo de solicitante:
+     * aspirante usa inscripcion y estudiante usa reinscripcion. Cuando existan
+     * varios valores del tipo, se usa el registro con el identificador mas alto.
+     * El comentario es opcional: si no se captura, el historial queda sin motivo.
      */
     public void aprobar(String idAdministrador, long idSolicitud, Long idMontoInscripcion,
             Long idMontoReinscripcion, String comentario) {
         String motivo = comentario == null || comentario.trim().isEmpty() ? null : comentario.trim();
-        SolicitudAdmin solicitud = buscar(idAdministrador, idSolicitud);
+        SolicitudAdmin solicitud;
+        try {
+            solicitud = administradorRepository.buscarSolicitud(idAdministrador, idSolicitud);
+        } catch (DataAccessException exception) {
+            throw traducirError(exception, "No se pudo consultar la solicitud");
+        }
         if (solicitud == null) {
             throw new ReglaNegocioException("Solicitud no encontrada");
         }
@@ -193,20 +181,14 @@ public class SolicitudAdminService {
             throw new ReglaNegocioException("Solo se pueden aprobar solicitudes pendientes o canceladas");
         }
 
-        // El monto base lo elige el administrador (GET /api/montos), nunca se
-        // calcula automaticamente: cualquier administrador puede determinar que
-        // monto corresponde. El cliente debe mandar exactamente el id que aplica
-        // segun el tipo de solicitante.
+        String tipoMonto = solicitud.esEstudiante() ? "REINSCRIPCION" : "INSCRIPCION";
+        MontoAdmin montoBase = montoBaseMasReciente(idAdministrador, tipoMonto);
         if (solicitud.esEstudiante()) {
-            if (idMontoReinscripcion == null || idMontoInscripcion != null) {
-                throw new ReglaNegocioException(
-                        "Debe seleccionar un monto de reinscripcion para un estudiante");
-            }
+            idMontoInscripcion = null;
+            idMontoReinscripcion = montoBase.getIdMonto();
         } else {
-            if (idMontoInscripcion == null || idMontoReinscripcion != null) {
-                throw new ReglaNegocioException(
-                        "Debe seleccionar un monto de inscripcion para un aspirante");
-            }
+            idMontoInscripcion = montoBase.getIdMonto();
+            idMontoReinscripcion = null;
         }
 
         try {
@@ -217,6 +199,7 @@ public class SolicitudAdminService {
         } catch (DataAccessException exception) {
             throw traducirError(exception, "No se pudo aprobar la solicitud");
         }
+        notificacionService.avisarCambio(idAdministrador, idSolicitud, NotificacionService.Evento.APROBACION, motivo);
     }
 
     public void rechazar(String idAdministrador, long idSolicitud, String comentario) {
@@ -228,6 +211,7 @@ public class SolicitudAdminService {
         } catch (DataAccessException exception) {
             throw traducirError(exception, "No se pudo rechazar la solicitud");
         }
+        notificacionService.avisarCambio(idAdministrador, idSolicitud, NotificacionService.Evento.RECHAZO, comentario);
     }
 
     /**
@@ -236,12 +220,11 @@ public class SolicitudAdminService {
      */
     public void cancelarDeduccion(String idAdministrador, long idDeduccion, String comentario) {
         String motivo = comentario == null || comentario.trim().isEmpty() ? null : comentario.trim();
-        DeduccionAdmin deduccion = null;
-        for (DeduccionAdmin candidata : administradorRepository.listarDeducciones(idAdministrador)) {
-            if (candidata.getIdDeduccion() != null && candidata.getIdDeduccion().longValue() == idDeduccion) {
-                deduccion = candidata;
-                break;
-            }
+        DeduccionAdmin deduccion;
+        try {
+            deduccion = administradorRepository.buscarDeduccion(idAdministrador, idDeduccion);
+        } catch (DataAccessException exception) {
+            throw traducirError(exception, "No se pudo consultar la deduccion");
         }
         if (deduccion == null) {
             throw new ReglaNegocioException("Deduccion no encontrada");
@@ -255,16 +238,20 @@ public class SolicitudAdminService {
         } catch (DataAccessException exception) {
             throw traducirError(exception, "No se pudo cancelar la deduccion");
         }
+        notificacionService.avisarCambio(idAdministrador, deduccion.getIdSolicitud(), NotificacionService.Evento.CANCELACION, motivo);
     }
 
     /** Aplica una deduccion autorizada: estado definitivo e inmutable. */
     public void aplicarDeduccion(String idAdministrador, long idDeduccion) {
-        DeduccionAdmin deduccion = null;
-        for (DeduccionAdmin candidata : administradorRepository.listarDeducciones(idAdministrador)) {
-            if (candidata.getIdDeduccion() != null && candidata.getIdDeduccion().longValue() == idDeduccion) {
-                deduccion = candidata;
-                break;
-            }
+        aplicarDeduccion(idAdministrador, idDeduccion, null);
+    }
+
+    public void aplicarDeduccion(String idAdministrador, long idDeduccion, String comentario) {
+        DeduccionAdmin deduccion;
+        try {
+            deduccion = administradorRepository.buscarDeduccion(idAdministrador, idDeduccion);
+        } catch (DataAccessException exception) {
+            throw traducirError(exception, "No se pudo consultar la deduccion");
         }
         if (deduccion == null) {
             throw new ReglaNegocioException("Deduccion no encontrada");
@@ -278,6 +265,8 @@ public class SolicitudAdminService {
         } catch (DataAccessException exception) {
             throw traducirError(exception, "No se pudo aplicar la deduccion");
         }
+        notificacionService.avisarCambio(idAdministrador, deduccion.getIdSolicitud(),
+                NotificacionService.Evento.APLICACION, comentario);
     }
 
     public List<DeduccionAdmin> listarDeducciones(String idAdministrador, Integer estatus) {
@@ -309,19 +298,37 @@ public class SolicitudAdminService {
         return nombre == null ? "Tipo " + idTipo : nombre;
     }
 
-    private SolicitudAdmin buscar(String idAdministrador, long idSolicitud) {
-        for (SolicitudAdmin solicitud : administradorRepository.listarSolicitudes(idAdministrador)) {
-            if (solicitud.getIdSolicitud() != null && solicitud.getIdSolicitud().longValue() == idSolicitud) {
-                return solicitud;
+    private MontoAdmin montoBaseMasReciente(String idAdministrador, String tipoMonto) {
+        final List<MontoAdmin> montos;
+        try {
+            montos = administradorRepository.listarMontos(idAdministrador);
+        } catch (DataAccessException exception) {
+            throw traducirError(exception, "No se pudo consultar el monto base");
+        }
+
+        MontoAdmin elegido = null;
+        if (montos != null) {
+            for (MontoAdmin monto : montos) {
+                if (monto != null && tipoMonto.equals(monto.getTipoMonto())
+                        && (elegido == null
+                                || (monto.getIdMonto() != null
+                                        && elegido.getIdMonto() != null
+                                        && monto.getIdMonto().longValue() > elegido.getIdMonto().longValue()))) {
+                    elegido = monto;
+                }
             }
         }
-        return null;
+        if (elegido == null || elegido.getIdMonto() == null) {
+            String descripcion = "INSCRIPCION".equals(tipoMonto) ? "inscripcion" : "reinscripcion";
+            throw new ReglaNegocioException("No existe un monto base de " + descripcion + " configurado");
+        }
+        return elegido;
     }
 
     /** ORA-01403 (NO_DATA_FOUND), estandar de Oracle. */
     private static final int ORACLE_NO_DATA_FOUND = 1403;
     /** PKG_ADMINISTRADOR.comprobar_plazo: "Plazo administrativo cerrado". */
-    private static final int ORACLE_PLAZO_CERRADO = -20870;
+    private static final int ORACLE_PLAZO_CERRADO = 20870;
 
     /**
      * Traduce errores de negocio lanzados por los paquetes/triggers de Oracle
@@ -335,22 +342,23 @@ public class SolicitudAdminService {
         if (codigo == null) {
             throw exception;
         }
-        if (codigo == ORACLE_PLAZO_CERRADO) {
+        int ora = Math.abs(codigo.intValue());
+        if (ora == ORACLE_PLAZO_CERRADO) {
             return new ReglaNegocioException(
                     mensajeGenerico + ": se vencio el plazo de la convocatoria para esta operacion.");
         }
-        if (esErrorDePaquete(codigo) || esErrorDeTrigger(codigo) || codigo == ORACLE_NO_DATA_FOUND) {
+        if (esErrorDePaquete(ora) || esErrorDeTrigger(ora) || ora == ORACLE_NO_DATA_FOUND) {
             return new ReglaNegocioException(mensajeGenerico);
         }
         throw exception;
     }
 
-    private boolean esErrorDePaquete(int codigo) {
-        return codigo >= -20887 && codigo <= -20801;
+    private boolean esErrorDePaquete(int ora) {
+        return ora >= 20801 && ora <= 20887;
     }
 
-    private boolean esErrorDeTrigger(int codigo) {
-        return codigo >= -20075 && codigo <= -20001;
+    private boolean esErrorDeTrigger(int ora) {
+        return ora >= 20001 && ora <= 20075;
     }
 
     /** Primer codigo de error de Oracle presente en la cadena de causas, o null si no hay ninguno. */

@@ -21,6 +21,16 @@ const Config = {
 ───────────────────────────────────────── */
 const Http = {
   csrfToken: null,
+  /** Momento de la última respuesta del servidor; la sesión expira por inactividad en el backend. */
+  ultimaActividad: Date.now(),
+
+  /** Registra la actividad y notifica una sesión expirada (401) en endpoints de negocio. */
+  registrarRespuesta(endpoint, status) {
+    this.ultimaActividad = Date.now();
+    if (status === 401 && !endpoint.startsWith('/auth/')) {
+      SesionInactividad.expirada();
+    }
+  },
 
   /**
    * Realiza una petición GET.
@@ -40,13 +50,13 @@ const Http = {
     });
     const data = await resp.json().catch(() => ({}));
     if (data.csrfToken) this.csrfToken = data.csrfToken;
+    this.registrarRespuesta(endpoint, resp.status);
     if (!resp.ok) {
-      const error = new Error('No se pudo comprobar la sesión.');
+      const error = new Error(data.error || 'No se pudo comprobar la sesión.');
       error.status = resp.status;
       error.payload = data;
       throw error;
     }
-    SessionTimeout.recordActivity();
     return data;
   },
 
@@ -77,13 +87,13 @@ const Http = {
     });
     const data = resp.status === 204 ? null : await resp.json().catch(() => ({}));
     if (data?.csrfToken) this.csrfToken = data.csrfToken;
+    this.registrarRespuesta(endpoint, resp.status);
     if (!resp.ok) {
-      const error = new Error('No se pudo completar la solicitud.');
+      const error = new Error(data?.error || 'No se pudo completar la solicitud.');
       error.status = resp.status;
       error.payload = data;
       throw error;
     }
-    SessionTimeout.recordActivity();
     return data;
   },
 
@@ -104,13 +114,14 @@ const Http = {
   },
 
   /**
-   * Realiza una petición PUT con body JSON.
+   * Realiza una petición PUT con body JSON. Las operaciones de cambio
+   * siempre envían el token CSRF de la sesión.
    */
   async put(endpoint, body) {
     if (window.ITTSecurity) {
       const data = await window.ITTSecurity.json(Config.apiBase + endpoint, {
         method: 'PUT',
-        body: JSON.stringify(body),
+        body: JSON.stringify(body ?? {}),
       });
       if (data?.csrfToken) this.csrfToken = data.csrfToken;
       return data;
@@ -122,13 +133,28 @@ const Http = {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': this.csrfToken || '' },
       credentials: 'same-origin',
-      body: JSON.stringify(body),
+      body: JSON.stringify(body ?? {}),
     });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
-    SessionTimeout.recordActivity();
-    return resp.json();
+    const data = await resp.json().catch(() => ({}));
+    this.registrarRespuesta(endpoint, resp.status);
+    if (!resp.ok) {
+      const error = new Error(data.error || 'No se pudo completar la operación.');
+      error.status = resp.status;
+      error.payload = data;
+      throw error;
+    }
+    return data;
   },
 };
+
+/** Mensaje para el usuario ante errores de las operaciones de negocio. */
+function mensajeOperacion(error, generico) {
+  if (error.status === 401) return 'Su sesión expiró. Inicie sesión nuevamente.';
+  if (error.status === 403) return 'La sesión de seguridad cambió. Recargue la página e intente de nuevo.';
+  if (error.status === 404) return 'La solicitud no existe o no le pertenece.';
+  if (error.status === 409 && error.payload?.error) return error.payload.error;
+  return generico;
+}
 
 const AuthSession = {
   /** Ruta de la interfaz propia de cada rol. */
@@ -141,24 +167,28 @@ const AuthSession = {
     }
   },
 
+  /**
+   * Exige uno de los roles indicados. Devuelve la sesión si es válida;
+   * en caso contrario redirige y devuelve false.
+   * @param {string|string[]} expectedRole
+   */
   async requireRole(expectedRole, loginPath, alertId) {
-    if (window.ITTSecurity && window.ITTSecurity.protegerPagina) {
-      const session = await window.ITTSecurity.protegerPagina(expectedRole, { login: loginPath });
-      if (session) SessionTimeout.start(loginPath);
-      return Boolean(session);
+    // Devuelve la sesión (no un booleano): PanelSolicitante la usa después.
+    if (window.ITTSecurity) {
+      return await window.ITTSecurity.protegerPagina(expectedRole, { login: loginPath }) || false;
     }
+    const permitidos = Array.isArray(expectedRole) ? expectedRole : [expectedRole];
     try {
       const session = await Http.authSession();
       if (!session.authenticated) {
         window.location.replace(loginPath);
         return false;
       }
-      if (session.role !== expectedRole) {
+      if (!permitidos.includes(session.role)) {
         window.location.replace(this.panelFor(session.role, loginPath));
         return false;
       }
-      SessionTimeout.start(loginPath);
-      return true;
+      return session;
     } catch (error) {
       if (error.status === 401) {
         window.location.replace(loginPath);
@@ -197,121 +227,6 @@ const AuthSession = {
   bindLogout(loginPath, alertId) {
     document.querySelectorAll('[data-auth-logout]').forEach((button) => {
       button.addEventListener('click', () => this.logout(loginPath, alertId));
-    });
-  },
-};
-
-const SessionTimeout = {
-  warningDelay: 29 * 60 * 1000,
-  timer: null,
-  active: false,
-  loginPath: null,
-  dialog: null,
-  message: null,
-  continueButton: null,
-
-  start(loginPath) {
-    this.loginPath = loginPath;
-    this.active = true;
-    if (!this.dialog) this.createDialog();
-    this.recordActivity();
-  },
-
-  stop() {
-    this.active = false;
-    clearTimeout(this.timer);
-    if (this.dialog) this.dialog.hidden = true;
-  },
-
-  recordActivity() {
-    if (!this.active) return;
-    clearTimeout(this.timer);
-    this.dialog.hidden = true;
-    this.timer = setTimeout(() => this.warn(), this.warningDelay);
-  },
-
-  createDialog() {
-    const overlay = document.createElement('div');
-    overlay.className = 'session-timeout-overlay';
-    overlay.hidden = true;
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-labelledby', 'session-timeout-title');
-
-    const content = document.createElement('section');
-    content.className = 'session-timeout-dialog';
-    const title = document.createElement('h2');
-    title.id = 'session-timeout-title';
-    title.textContent = 'Tu sesión está por expirar';
-    const message = document.createElement('p');
-    message.textContent = 'Por seguridad, tu sesión expirará en un minuto. Selecciona “Continuar sesión” para mantenerla activa.';
-    const status = document.createElement('p');
-    status.className = 'session-timeout-status';
-    status.setAttribute('aria-live', 'polite');
-    const button = document.createElement('button');
-    button.className = 'btn-itt';
-    button.type = 'button';
-    button.textContent = 'Continuar sesión';
-    button.addEventListener('click', () => this.continueSession());
-
-    content.append(title, message, status, button);
-    overlay.appendChild(content);
-    document.body.appendChild(overlay);
-    this.dialog = overlay;
-    this.message = status;
-    this.continueButton = button;
-  },
-
-  warn() {
-    if (!this.active) return;
-    this.dialog.hidden = false;
-    this.message.textContent = '';
-    this.continueButton.focus();
-  },
-
-  async continueSession() {
-    this.continueButton.disabled = true;
-    this.message.textContent = 'Verificando tu sesión…';
-    try {
-      const session = await Http.authSession();
-      if (!session.authenticated) {
-        this.stop();
-        window.location.replace(this.loginPath);
-        return;
-      }
-      this.recordActivity();
-    } catch (error) {
-      this.message.textContent = error.status >= 500 || !error.status
-        ? 'No se pudo contactar el servicio. Verifica tu conexión e inténtalo de nuevo.'
-        : 'No se pudo renovar la sesión. Inténtalo de nuevo.';
-    } finally {
-      this.continueButton.disabled = false;
-    }
-  },
-};
-
-// Resalta el enlace activo del menú. Se mantiene fuera de window.ITTSecurity
-// para no sobrescribir ITTSecurity.Navegacion del módulo compartido (Equipo 1).
-const NavegacionActiva = {
-  iniciar() {
-    const actualizar = () => this.actualizar();
-    actualizar();
-    window.addEventListener('hashchange', actualizar);
-  },
-
-  actualizar() {
-    document.querySelectorAll('nav[aria-label="Navegación principal"] a[href]').forEach((link) => {
-      const target = new URL(link.href, window.location.href);
-      const active = link.getAttribute('aria-disabled') !== 'true'
-        && target.origin === window.location.origin
-        && target.pathname === window.location.pathname
-        && target.hash === window.location.hash;
-      link.classList.toggle('activo', active);
-      if (active) {
-        link.setAttribute('aria-current', 'page');
-      } else {
-        link.removeAttribute('aria-current');
-      }
     });
   },
 };
@@ -363,7 +278,13 @@ const Alerta = {
 
     const div = document.createElement('div');
     div.className = `alerta alerta-${tipo}`;
-    div.innerHTML = `<i class="fa ${icono}"></i><span>${mensaje}</span>`;
+    const iconEl = document.createElement('i');
+    iconEl.className = `fa ${icono}`;
+    iconEl.setAttribute('aria-hidden', 'true');
+    const spanEl = document.createElement('span');
+    spanEl.textContent = mensaje == null ? '' : String(mensaje);
+    div.appendChild(iconEl);
+    div.appendChild(spanEl);
 
     contenedor.innerHTML = '';
     contenedor.appendChild(div);
@@ -473,8 +394,8 @@ const TabsTipoUsuario = {
   cambiarVista(tipo) {
     const camposAlumno    = document.getElementById('campos-alumno');
     const camposAspirante = document.getElementById('campos-aspirante');
-    if (camposAlumno)    camposAlumno.style.display    = tipo === 'alumno'    ? 'block' : 'none';
-    if (camposAspirante) camposAspirante.style.display = tipo === 'aspirante' ? 'block' : 'none';
+    if (camposAlumno)    camposAlumno.hidden    = tipo !== 'alumno';
+    if (camposAspirante) camposAspirante.hidden = tipo !== 'aspirante';
 
     // Al cambiar de pestaña se descartan datos sensibles y avisos previos.
     const password = document.getElementById('password-alumno');
@@ -495,6 +416,9 @@ const LoginEstudiante = {
     if (!form) return;
 
     TabsTipoUsuario.init();
+    if (new URLSearchParams(window.location.search).get('sesion') === 'expirada') {
+      Alerta.mostrar('alerta-login', 'advertencia', 'Su sesión expiró. Inicie sesión nuevamente.');
+    }
     // Si ya existe una sesión activa, dirigir a la interfaz de su rol.
     AuthSession.redirectByRole('alerta-login');
     document.getElementById('btn-otp-reenviar')?.addEventListener('click', () => this.reenviarCodigo());
@@ -661,261 +585,516 @@ const LoginEstudiante = {
 };
 
 /* ─────────────────────────────────────────
-   MÓDULO: PANEL DE ESTATUS DEL ESTUDIANTE
-   Equipo 1
+   UTILIDADES DE PRESENTACIÓN
 ───────────────────────────────────────── */
-const PanelEstatus = {
-  async init() {
-    const timeline = document.getElementById('estatus-timeline');
-    if (!timeline) return;
-    if (!await AuthSession.requireRole('STUDENT', 'login.html', 'alerta-estatus')) return;
-    AuthSession.bindLogout('login.html', 'alerta-estatus');
+const Html = {
+  /** Escapa texto antes de insertarlo con innerHTML (comentarios, nombres, etc.). */
+  escapar(valor) {
+    return String(valor ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  },
+};
 
-    Spinner.show();
-    try {
-      // GET /api/solicitudes/mi-solicitud  →  solicitud activa del usuario en sesión
-      // const solicitud = await Http.get('/solicitudes/mi-solicitud');
-      const solicitud = {
-        estatus: 'PENDIENTE',
-        historial: [
-          { fecha: '2026-10-01', estatusNombre: 'PENDIENTE', estatus: 'PENDIENTE', comentario: 'Solicitud enviada' }
-        ]
-      };
-      this.renderTimeline(solicitud);
-      this.renderBadge(solicitud.estatus);
-    } catch (err) {
-      Alerta.mostrar('alerta-estatus', 'info', 'No se encontró ninguna solicitud activa.');
-    } finally {
-      Spinner.hide();
+const Formato = {
+  /** Convierte 'AAAA-MM-DD' (fecha local) o 'AAAA-MM-DDTHH:mm:ss' en Date. */
+  aFecha(valor) {
+    const texto = String(valor);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) {
+      return new Date(Number(texto.slice(0, 4)), Number(texto.slice(5, 7)) - 1, Number(texto.slice(8, 10)));
     }
+    return new Date(texto);
   },
-
-  renderBadge(estatus) {
-    const badge = document.getElementById('badge-estatus-actual');
-    if (!badge) return;
-    const mapa = {
-      PENDIENTE:  ['badge-pendiente',  'Pendiente de revisión'],
-      CORRECCION: ['badge-correccion', 'Corrección requerida'],
-      APROBADO:   ['badge-aprobado',   'Aprobado'],
-      RECHAZADO:  ['badge-rechazado',  'Rechazado'],
-    };
-    const [cls, texto] = mapa[estatus] || ['badge-revision', estatus];
-    badge.className = `badge-estatus ${cls}`;
-    badge.textContent = texto;
+  fecha(valor) {
+    if (!valor) return '—';
+    const fecha = this.aFecha(valor);
+    if (Number.isNaN(fecha.getTime())) return String(valor);
+    return fecha.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
   },
+  fechaHora(valor) {
+    if (!valor) return '—';
+    const fecha = this.aFecha(valor);
+    if (Number.isNaN(fecha.getTime())) return String(valor);
+    return fecha.toLocaleString('es-MX', {
+      day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+  },
+  moneda(valor) {
+    if (valor === null || valor === undefined) return '—';
+    return Number(valor).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+  },
+};
 
-  renderTimeline(solicitud) {
-    const timeline = document.getElementById('estatus-timeline');
-    if (!timeline || !solicitud.historial) return;
-
-    timeline.innerHTML = solicitud.historial.map(item => {
-      const estaActivo   = item === solicitud.historial[solicitud.historial.length - 1];
-      const esRechazado  = item.estatus === 'RECHAZADO' || item.estatus === 'CORRECCION';
-      const esCompletado = item.estatus === 'APROBADO';
-
-      const claseItem = estaActivo
-        ? (esRechazado ? 'rechazado' : 'activo')
-        : 'completado';
-
-      const comentarioHtml = item.comentario
-        ? `<div class="estatus-item-comentario"><i class="fa fa-comment"></i> ${item.comentario}</div>`
-        : '';
-
-      return `
-        <div class="estatus-item ${claseItem}">
-          <div class="estatus-item-fecha">${item.fecha || ''}</div>
-          <div class="estatus-item-titulo">${item.estatusNombre || item.estatus}</div>
-          ${comentarioHtml}
-        </div>`;
-    }).join('');
+const EstatusSolicitud = {
+  mapa: {
+    PENDIENTE:  ['badge-pendiente', 'Pendiente de revisión', 'fa-hourglass-half'],
+    AUTORIZADO: ['badge-aprobado',  'Autorizado',            'fa-check'],
+    RECHAZADO:  ['badge-rechazado', 'Rechazado',             'fa-times'],
+    CANCELADO:  ['badge-cancelado', 'Cancelado',             'fa-ban'],
+    APLICADO:   ['badge-aplicado',  'Aplicado',              'fa-check-circle'],
+    RETIRADO:   ['badge-retirado',  'Retirado',              'fa-undo'],
+  },
+  datos(estatus) {
+    return this.mapa[estatus] || ['badge-revision', estatus || 'Sin estatus', 'fa-info-circle'];
+  },
+  etiqueta(estatus) {
+    return this.datos(estatus)[1];
+  },
+  badge(estatus) {
+    const [clase, texto, icono] = this.datos(estatus);
+    return `<span class="badge-estatus ${clase}"><i class="fa ${icono}"></i> ${Html.escapar(texto)}</span>`;
   },
 };
 
 /* ─────────────────────────────────────────
-   MÓDULO: FORMULARIO DE SOLICITUD
-   Equipo 3
+   SESIÓN EXPIRADA E INACTIVIDAD
+   Equipo 3 · usa /api/auth/me y /api/auth/logout del equipo 1.
+   El backend cierra la sesión tras 30 minutos sin peticiones
+   (server.servlet.session.timeout); se avisa 5 minutos antes.
 ───────────────────────────────────────── */
-const FormularioSolicitud = {
-  pasoActual: 1,
-  totalPasos: 3,
+const SesionInactividad = {
+  duracionMs: 30 * 60 * 1000,
+  avisoMs: 5 * 60 * 1000,
+  loginPath: 'login.html',
+  intervalo: null,
+  finalizada: false,
 
-  async init() {
-    const form = document.getElementById('form-solicitud');
-    if (!form) return;
-    if (!await AuthSession.requireRole('STUDENT', 'login.html', 'alerta-formulario')) return;
-    AuthSession.bindLogout('login.html', 'alerta-formulario');
-
-    await this.cargarFormulario();
-    this.iniciarNavegacion();
-    Modal.iniciarCierre();
-  },
-
-  /** Carga las preguntas dinámicas desde la API */
-  async cargarFormulario() {
-    Spinner.show();
-    try {
-      // const formulario = await Http.get('/formularios/activo');
-      const formulario = {
-        preguntas: [
-          { idPregunta: 1, tipo: 'TEXT', pregunta: 'Nombre completo del trabajador del TecNM' },
-          { idPregunta: 2, tipo: 'TEXT', pregunta: 'Clave del trabajador' },
-          { idPregunta: 3, tipo: 'SELECT', pregunta: 'Parentesco con el trabajador', opciones: ['Hijo(a)', 'Cónyuge'] },
-          { idPregunta: 4, tipo: 'SELECT', pregunta: 'Tipo de solicitud', opciones: ['Inscripción', 'Reinscripción'] },
-          { idPregunta: 5, tipo: 'NUMBER', pregunta: 'Semestre a inscribir' }
-        ]
-      };
-      this.renderPreguntas(formulario.preguntas || []);
-    } catch (err) {
-      Alerta.mostrar('alerta-formulario', 'error', 'No se pudo cargar el formulario. Intente más tarde.');
-    } finally {
-      Spinner.hide();
-    }
-  },
-
-  /**
-   * Renderiza preguntas dinámicas dentro de #contenedor-preguntas
-   * @param {Array} preguntas
-   */
-  renderPreguntas(preguntas) {
-    const contenedor = document.getElementById('contenedor-preguntas');
-    if (!contenedor) return;
-
-    contenedor.innerHTML = preguntas.map(p => {
-      let inputHtml = '';
-      switch (p.tipo) {
-        case 'TEXT':
-        case 'NUMBER':
-          inputHtml = `<input
-            type="${p.tipo.toLowerCase()}"
-            id="pregunta-${p.idPregunta}"
-            name="pregunta_${p.idPregunta}"
-            class="form-control-itt"
-            placeholder="${p.pregunta}"
-            required>`;
-          break;
-        case 'SELECT':
-          inputHtml = `<select id="pregunta-${p.idPregunta}" name="pregunta_${p.idPregunta}" class="form-control-itt">
-            <option value="">-- Seleccione --</option>
-            ${(p.opciones || []).map(o => `<option value="${o}">${o}</option>`).join('')}
-          </select>`;
-          break;
-        default:
-          inputHtml = `<input type="text" id="pregunta-${p.idPregunta}" name="pregunta_${p.idPregunta}" class="form-control-itt">`;
-      }
-
-      return `
-        <div class="form-group">
-          <label for="pregunta-${p.idPregunta}">${p.pregunta}<span class="requerido">*</span></label>
-          ${inputHtml}
-          <span class="mensaje-error" id="pregunta-${p.idPregunta}-error"></span>
-        </div>`;
-    }).join('');
-  },
-
-  iniciarNavegacion() {
-    const btnSig  = document.getElementById('btn-siguiente');
-    const btnAnt  = document.getElementById('btn-anterior');
-    const btnEnv  = document.getElementById('btn-enviar');
-
-    if (btnSig) btnSig.addEventListener('click', () => this.siguiente());
-    if (btnAnt) btnAnt.addEventListener('click', () => this.anterior());
-    if (btnEnv) btnEnv.addEventListener('click', () => this.enviar());
-  },
-
-  siguiente() {
-    if (this.pasoActual < this.totalPasos) {
-      this.irA(this.pasoActual + 1);
-    }
-  },
-
-  anterior() {
-    if (this.pasoActual > 1) {
-      this.irA(this.pasoActual - 1);
-    }
-  },
-
-  irA(paso) {
-    document.querySelectorAll('.paso-contenido').forEach(el => el.classList.add('hidden'));
-    const pasoDest = document.getElementById(`paso-${paso}`);
-    if (pasoDest) pasoDest.classList.remove('hidden');
-
-    this.actualizarStepper(paso);
-    this.pasoActual = paso;
-
-    // Mostrar/ocultar botones de navegación
-    const btnSig = document.getElementById('btn-siguiente');
-    const btnAnt = document.getElementById('btn-anterior');
-    const btnEnv = document.getElementById('btn-enviar');
-
-    if (btnAnt) btnAnt.style.display = paso === 1 ? 'none' : 'inline-flex';
-    if (btnSig) btnSig.style.display = paso === this.totalPasos ? 'none' : 'inline-flex';
-    if (btnEnv) btnEnv.style.display = paso === this.totalPasos ? 'inline-flex' : 'none';
-  },
-
-  actualizarStepper(pasoActivo) {
-    document.querySelectorAll('.step').forEach((step, idx) => {
-      const num = idx + 1;
-      step.classList.remove('activo', 'completado');
-      if (num < pasoActivo)       step.classList.add('completado');
-      else if (num === pasoActivo) step.classList.add('activo');
-
-      const linea = step.nextElementSibling;
-      if (linea && linea.classList.contains('step-linea')) {
-        linea.classList.toggle('completada', num < pasoActivo);
-      }
+  iniciar(loginPath) {
+    this.loginPath = loginPath;
+    this.crearModales();
+    this.intervalo = setInterval(() => this.revisar(), 15000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.revisar();
     });
   },
 
-  /** Envía el formulario a la API */
-  async enviar() {
-    const form = document.getElementById('form-solicitud');
-    if (!form) return;
-
-    const respuestas = [];
-    form.querySelectorAll('[name^="pregunta_"]').forEach(campo => {
-      const idPregunta = parseInt(campo.name.replace('pregunta_', ''), 10);
-      respuestas.push({ idPregunta, respuesta: campo.value });
-    });
-
-    Spinner.show();
-    try {
-      // const resultado = await Http.post('/solicitudes', { respuestas });
-      const resultado = { idSolicitud: 'TEST-2026' };
-      Alerta.mostrar('alerta-formulario', 'exito', `Solicitud enviada correctamente. Folio: ${resultado.idSolicitud}`);
-      // Redirigir a panel de estatus
-      setTimeout(() => { window.location.href = 'panel-estatus.html'; }, 2000);
-    } catch (err) {
-      Alerta.mostrar('alerta-formulario', 'error', 'Error al enviar la solicitud. Intente de nuevo.');
-    } finally {
-      Spinner.hide();
+  revisar() {
+    if (this.finalizada) return;
+    const restante = this.duracionMs - (Date.now() - Http.ultimaActividad);
+    if (restante <= 0) {
+      this.expirada();
+    } else if (restante <= this.avisoMs) {
+      const minutos = document.getElementById('inactividad-minutos');
+      if (minutos) minutos.textContent = String(Math.max(1, Math.ceil(restante / 60000)));
+      Modal.abrir('modal-inactividad');
     }
   },
-};
 
-/* ─────────────────────────────────────────
-   MÓDULO: PANEL DE ASPIRANTE (vista mínima)
-   Autenticación provisional por ficha + CURP
-───────────────────────────────────────── */
-const PanelAspirante = {
-  async init() {
-    const contenedor = document.getElementById('aspirante-datos');
-    if (!contenedor) return;
-    if (!await AuthSession.requireRole('APPLICANT', 'login.html', 'alerta-aspirante')) return;
-    AuthSession.bindLogout('login.html', 'alerta-aspirante');
-
+  async continuar() {
     try {
       const session = await Http.authSession();
-      this.setTexto('aspirante-ficha', session.identity);
-      this.setTexto('aspirante-periodo', session.periodo);
-      this.setTexto('aspirante-anio', session.anio);
+      if (!session.authenticated) {
+        this.expirada();
+        return;
+      }
+      Modal.cerrar('modal-inactividad');
     } catch (error) {
-      Alerta.mostrar('alerta-aspirante', 'error', 'No se pudo cargar la información de la sesión.');
+      this.expirada();
+    }
+  },
+
+  /** Muestra el aviso de sesión expirada y redirige al inicio de sesión. */
+  expirada() {
+    if (this.finalizada) return;
+    this.finalizada = true;
+    clearInterval(this.intervalo);
+    this.crearModales();
+    Modal.cerrar('modal-inactividad');
+    Modal.abrir('modal-sesion-expirada');
+    setTimeout(() => this.irALogin(), 5000);
+  },
+
+  irALogin() {
+    window.location.replace(`${this.loginPath}?sesion=expirada`);
+  },
+
+  crearModales() {
+    if (document.getElementById('modal-sesion-expirada')) return;
+    const contenedor = document.createElement('div');
+    contenedor.innerHTML = `
+      <div id="modal-inactividad" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="titulo-inactividad">
+        <div class="modal-box">
+          <div class="modal-header"><h3 id="titulo-inactividad"><i class="fa fa-clock-o"></i> Sesión por expirar</h3></div>
+          <div class="modal-body">
+            <div class="alerta alerta-advertencia mb-0">
+              <i class="fa fa-exclamation-triangle"></i>
+              <span>Por inactividad, su sesión se cerrará en <strong id="inactividad-minutos">5</strong> minuto(s).
+              ¿Desea continuar?</span>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-itt btn-secundario" id="btn-inactividad-salir"><i class="fa fa-sign-out"></i> Salir</button>
+            <button type="button" class="btn-itt btn-primario" id="btn-inactividad-continuar"><i class="fa fa-refresh"></i> Continuar sesión</button>
+          </div>
+        </div>
+      </div>
+      <div id="modal-sesion-expirada" class="modal-overlay" role="alertdialog" aria-modal="true" aria-labelledby="titulo-sesion-expirada">
+        <div class="modal-box">
+          <div class="modal-header"><h3 id="titulo-sesion-expirada"><i class="fa fa-lock"></i> Sesión expirada</h3></div>
+          <div class="modal-body">
+            <div class="alerta alerta-error mb-0">
+              <i class="fa fa-times-circle"></i>
+              <span>Su sesión expiró o ya no tiene acceso. Será dirigido al inicio de sesión.</span>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-itt btn-primario" id="btn-sesion-expirada-login"><i class="fa fa-sign-in"></i> Iniciar sesión</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(contenedor);
+    document.getElementById('btn-inactividad-continuar').addEventListener('click', () => this.continuar());
+    document.getElementById('btn-inactividad-salir').addEventListener('click', () => AuthSession.logout(this.loginPath, 'alerta-panel'));
+    document.getElementById('btn-sesion-expirada-login').addEventListener('click', () => this.irALogin());
+  },
+};
+
+/* ─────────────────────────────────────────
+   MÓDULO: PANEL DEL ESTUDIANTE Y ASPIRANTE
+   Equipo 3 · perfil, convocatorias, seguimiento, retiro y reenvío.
+   API: /api/solicitante/* (identidad tomada de la sesión).
+───────────────────────────────────────── */
+const PanelSolicitante = {
+  rolPorPagina: {
+    'pagina-panel-estatus':   'STUDENT',
+    'pagina-panel-aspirante': 'APPLICANT',
+  },
+  idRetiro: null,
+
+  async init() {
+    if (!document.getElementById('lista-solicitudes')) return;
+    const session = await AuthSession.requireRole(this.rolPorPagina[document.body.id], 'login.html', 'alerta-panel');
+    if (!session) return;
+    AuthSession.bindLogout('login.html', 'alerta-panel');
+    SesionInactividad.iniciar('login.html');
+    this.bindMenuUsuario();
+    this.bindVistas();
+    this.bindAcciones();
+    await this.cargar();
+    this.irAHash();
+  },
+
+  /* Vistas por hash: #solicitudes (predeterminada), #convocatorias y #solicitud-ID. */
+  bindVistas() {
+    window.addEventListener('hashchange', () => this.irAHash());
+    this.irAHash();
+  },
+
+  irAHash() {
+    const hash = window.location.hash.slice(1);
+    this.mostrarVista(hash === 'convocatorias' ? 'convocatorias' : 'solicitudes');
+    if (hash.startsWith('solicitud-')) {
+      const tarjeta = document.getElementById(hash);
+      if (tarjeta) tarjeta.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      window.scrollTo(0, 0);
+    }
+  },
+
+  mostrarVista(nombre) {
+    document.querySelectorAll('section.vista').forEach((seccion) => {
+      seccion.hidden = seccion.dataset.vista !== nombre;
+    });
+    document.querySelectorAll('.itt-navbar-links a[data-vista]').forEach((enlace) => {
+      const activa = enlace.dataset.vista === nombre;
+      enlace.classList.toggle('activo', activa);
+      if (activa) enlace.setAttribute('aria-current', 'page');
+      else enlace.removeAttribute('aria-current');
+    });
+  },
+
+  async cargar() {
+    Spinner.show();
+    try {
+      const [perfil, convocatorias, solicitudes] = await Promise.all([
+        Http.get('/solicitante/perfil'),
+        Http.get('/solicitante/convocatorias'),
+        Http.get('/solicitante/solicitudes'),
+      ]);
+      this.renderPerfil(perfil, solicitudes);
+      this.renderConvocatorias(convocatorias);
+      this.renderSolicitudes(solicitudes);
+    } catch (err) {
+      if (err.status !== 401) {
+        Alerta.mostrar('alerta-panel', 'error',
+          mensajeOperacion(err, 'No se pudo cargar la información del panel. Intente más tarde.'));
+      }
+    } finally {
+      Spinner.hide();
+    }
+  },
+
+  renderPerfil(perfil, solicitudes) {
+    const esEstudiante = perfil.tipo === 'ESTUDIANTE';
+    this.setTexto('nombre-usuario-nav', perfil.nombre || perfil.identificador);
+    this.setTexto('perfil-nombre', perfil.nombreCompleto || perfil.identificador);
+    this.setTexto('perfil-tipo', esEstudiante ? 'Estudiante de reinscripción' : 'Aspirante de nuevo ingreso');
+
+    const valor = (v) => (v === null || v === undefined || v === '') ? '—' : Html.escapar(v);
+    const datos = [this.dato(esEstudiante ? 'No. de control' : 'Ficha', valor(perfil.identificador))];
+    if (esEstudiante) datos.push(this.dato('Carrera', valor(perfil.carrera)));
+    datos.push(this.dato('Semestre', perfil.semestre ? `${Html.escapar(perfil.semestre)}°` : '—'));
+    if (!esEstudiante) {
+      datos.push(this.dato('Periodo de ingreso', perfil.anio
+        ? `${Html.escapar(perfil.periodoDescripcion)} ${Html.escapar(perfil.anio)}` : '—'));
+    }
+    datos.push(this.dato('Solicitudes registradas', String(solicitudes.length)));
+    datos.push(this.dato('Estatus de la última solicitud', solicitudes.length
+      ? EstatusSolicitud.badge(solicitudes[0].estatus)
+      : '<span class="badge-estatus badge-revision"><i class="fa fa-info-circle"></i> Sin solicitudes</span>'));
+
+    const contenedor = document.getElementById('perfil-datos');
+    if (contenedor) contenedor.innerHTML = datos.join('');
+  },
+
+  bindMenuUsuario() {
+    const boton = document.getElementById('btn-menu-usuario');
+    const lista = document.getElementById('menu-usuario-lista');
+    if (!boton || !lista) return;
+
+    const abrir = (abierto) => {
+      lista.hidden = !abierto;
+      boton.setAttribute('aria-expanded', String(abierto));
+      boton.classList.toggle('abierto', abierto);
+    };
+    boton.addEventListener('click', (e) => {
+      e.stopPropagation();
+      abrir(lista.hidden);
+      if (!lista.hidden) lista.querySelector('[role="menuitem"]').focus();
+    });
+    document.addEventListener('click', (e) => {
+      if (!lista.hidden && !lista.contains(e.target)) abrir(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !lista.hidden) {
+        abrir(false);
+        boton.focus();
+      }
+    });
+    lista.querySelectorAll('[data-abrir-perfil]').forEach((opcion) => {
+      opcion.addEventListener('click', () => {
+        abrir(false);
+        Modal.abrir('modal-perfil');
+      });
+    });
+  },
+
+  renderConvocatorias(convocatorias) {
+    const contenedor = document.getElementById('lista-convocatorias');
+    if (!contenedor) return;
+    if (!convocatorias.length) {
+      contenedor.innerHTML = `<div class="alerta alerta-info mb-0"><i class="fa fa-info-circle"></i>
+        <span>Por ahora no hay convocatorias en periodo de recepción de solicitudes.</span></div>`;
+      return;
+    }
+
+    const grupos = new Map();
+    convocatorias.forEach((c) => {
+      if (!grupos.has(c.idConvocatoria)) grupos.set(c.idConvocatoria, []);
+      grupos.get(c.idConvocatoria).push(c);
+    });
+
+    contenedor.innerHTML = [...grupos.values()].map((tipos) => {
+      const c = tipos[0];
+      const encabezado = `
+        <div class="convocatoria-encabezado">
+          <div>
+            <div class="convocatoria-titulo">Convocatoria ${Html.escapar(c.periodoDescripcion)} ${Html.escapar(c.anio)}</div>
+            <div class="convocatoria-fechas"><i class="fa fa-calendar"></i>
+              Recepción de solicitudes: ${Formato.fecha(c.fechaInicio)} al ${Formato.fecha(c.fechaFin)}</div>
+          </div>
+        </div>`;
+
+      if (c.idSolicitudExistente) {
+        return `<div class="convocatoria-item">${encabezado}
+          <div class="alerta alerta-info mb-0"><i class="fa fa-info-circle"></i>
+            <span>Ya tiene registrada la solicitud con folio <a href="#solicitud-${Html.escapar(c.idSolicitudExistente)}">${Html.escapar(c.idSolicitudExistente)}</a>
+            en esta convocatoria. Solo se permite una solicitud por convocatoria.</span></div>
+        </div>`;
+      }
+
+      const opciones = tipos.map((t) => {
+        const url = `formulario.html?convocatoria=${encodeURIComponent(t.idConvocatoria)}`
+          + `&tipo=${encodeURIComponent(t.idTipoSolicitud)}&formulario=${encodeURIComponent(t.idFormulario)}`;
+        return `
+          <div class="convocatoria-tipo">
+            <div>
+              <div class="convocatoria-tipo-nombre">${Html.escapar(t.tipoSolicitud)}</div>
+              <div class="convocatoria-tipo-detalle">${Html.escapar(t.tipoDescripcion || '')}</div>
+              <div class="convocatoria-tipo-detalle">Reducción: <strong>${Formato.moneda(t.montoDeduccion)}</strong></div>
+            </div>
+            <a class="btn-itt btn-agregar" href="${url}"><i class="fa fa-plus-circle"></i> Iniciar solicitud</a>
+          </div>`;
+      }).join('');
+      return `<div class="convocatoria-item">${encabezado}${opciones}</div>`;
+    }).join('');
+  },
+
+  renderSolicitudes(solicitudes) {
+    const contenedor = document.getElementById('lista-solicitudes');
+    if (!solicitudes.length) {
+      contenedor.innerHTML = `<div class="card-itt"><div class="card-itt-body">
+        <div class="alerta alerta-info mb-0"><i class="fa fa-info-circle"></i>
+        <span>Aún no tiene solicitudes registradas. Si hay una convocatoria abierta, puede iniciar su trámite en la sección anterior.</span></div>
+      </div></div>`;
+      return;
+    }
+    contenedor.innerHTML = solicitudes.map((s) => this.solicitudHtml(s)).join('');
+  },
+
+  solicitudHtml(s) {
+    return `
+      <article class="card-itt solicitud-card" id="solicitud-${Html.escapar(s.idSolicitud)}">
+        <div class="card-itt-header solicitud-card-header">
+          <span><i class="fa fa-file-text-o"></i> Folio ${Html.escapar(s.idSolicitud)}</span>
+          ${EstatusSolicitud.badge(s.estatus)}
+        </div>
+        <div class="card-itt-body">
+          <div class="grid-datos mb-16">
+            ${this.dato('Convocatoria', `${Html.escapar(s.periodoDescripcion)} ${Html.escapar(s.anio)}`)}
+            ${this.dato('Tipo de solicitud', Html.escapar(s.tipoSolicitud))}
+            ${this.dato('Fecha de solicitud', Formato.fecha(s.fechaSolicitud))}
+            ${this.dato('Última actualización', Formato.fechaHora(s.fechaActualizacion))}
+            ${this.dato('Recepción de solicitudes', `${Formato.fecha(s.fechaInicioRecepcion)} al ${Formato.fecha(s.fechaFinRecepcion)}`)}
+          </div>
+          ${this.deduccionHtml(s.deduccion)}
+          <h3 class="subtitulo-seccion"><i class="fa fa-history"></i> Seguimiento del trámite</h3>
+          <div class="estatus-timeline">${this.timelineHtml(s)}</div>
+          ${this.accionesHtml(s)}
+        </div>
+      </article>`;
+  },
+
+  dato(etiqueta, valorHtml) {
+    return `<div><div class="dato-etiqueta">${etiqueta}</div><div class="dato-valor">${valorHtml}</div></div>`;
+  },
+
+  deduccionHtml(d) {
+    if (!d) return '';
+    const aviso = d.estatus === 'CANCELADO'
+      ? `<div class="alerta alerta-advertencia mb-0 mt-12"><i class="fa fa-exclamation-triangle"></i>
+          <span>La deducción fue cancelada y permanece así hasta una nueva aprobación de la administración.</span></div>`
+      : '';
+    return `
+      <div class="deduccion-resumen mb-16">
+        <div class="deduccion-titulo"><i class="fa fa-money"></i> Deducción ${EstatusSolicitud.badge(d.estatus)}</div>
+        <div class="grid-datos">
+          ${this.dato('Monto base', Formato.moneda(d.montoPago))}
+          ${this.dato('Reducción', Formato.moneda(d.montoDeduccion))}
+          ${this.dato('Monto a pagar', `<strong>${Formato.moneda(d.montoFinal)}</strong>`)}
+        </div>
+        ${aviso}
+      </div>`;
+  },
+
+  timelineHtml(s) {
+    // El alta de la solicitud no genera movimiento en el historial de Oracle.
+    const movimientos = [
+      { estatus: 'PENDIENTE', fecha: s.fechaSolicitud, administrativo: false, texto: 'Solicitud registrada' },
+      ...s.historial,
+    ];
+    return movimientos.map((m, idx) => {
+      const ultimo = idx === movimientos.length - 1;
+      const clase = !ultimo ? 'completado'
+        : (['RECHAZADO', 'CANCELADO'].includes(m.estatus) ? 'rechazado' : 'activo');
+      const origen = m.texto || (m.administrativo ? 'Movimiento de la administración' : 'Movimiento del solicitante');
+      const comentario = m.comentario
+        ? `<div class="estatus-item-comentario"><i class="fa fa-comment"></i>
+            ${m.administrativo ? '<strong>Comentario de la administración:</strong> ' : ''}${Html.escapar(m.comentario)}</div>`
+        : '';
+      return `
+        <div class="estatus-item ${clase}">
+          <div class="estatus-item-titulo">${Html.escapar(EstatusSolicitud.etiqueta(m.estatus))}</div>
+          <div class="estatus-item-fecha">${Formato.fechaHora(m.fecha)} · ${Html.escapar(origen)}</div>
+          ${comentario}
+        </div>`;
+    }).join('');
+  },
+
+  accionesHtml(s) {
+    const fin = Formato.fecha(s.fechaFinRecepcion);
+    if (s.puedeRetirar) {
+      return `
+        <div class="acciones-solicitud">
+          <div class="alerta alerta-info"><i class="fa fa-info-circle"></i>
+            <span>Su solicitud está en revisión y no puede editarse. Si necesita corregirla, puede retirarla hasta el ${fin}
+            y después reenviarla dentro del mismo plazo.</span></div>
+          <button type="button" class="btn-itt btn-borrar" data-retirar="${Html.escapar(s.idSolicitud)}">
+            <i class="fa fa-undo"></i> Retirar solicitud</button>
+        </div>`;
+    }
+    if (s.puedeReenviar) {
+      const motivo = {
+        RECHAZADO: 'Su solicitud fue rechazada. Revise los comentarios de la administración, corrija la información y reenvíela.',
+        CANCELADO: 'La deducción de su solicitud fue cancelada. Puede corregir la información y reenviarla.',
+        RETIRADO:  'Retiró esta solicitud. Puede reenviarla con o sin cambios.',
+      }[s.estatus];
+      const url = `formulario.html?modo=reenvio&solicitud=${encodeURIComponent(s.idSolicitud)}`
+        + `&convocatoria=${encodeURIComponent(s.idConvocatoria)}`
+        + `&tipo=${encodeURIComponent(s.idTipoSolicitud)}&formulario=${encodeURIComponent(s.idFormulario)}`;
+      return `
+        <div class="acciones-solicitud">
+          <div class="alerta alerta-advertencia"><i class="fa fa-exclamation-triangle"></i>
+            <span>${motivo} El reenvío está disponible hasta el ${fin}.</span></div>
+          <a class="btn-itt btn-editar" href="${url}"><i class="fa fa-pencil"></i> Corregir y reenviar</a>
+        </div>`;
+    }
+    if (s.estatus === 'AUTORIZADO') {
+      return `<div class="acciones-solicitud"><div class="alerta alerta-exito mb-0"><i class="fa fa-check-circle"></i>
+        <span>Su solicitud fue autorizada. La deducción se aplicará en su pago; cualquier cancelación la realiza la administración.</span></div></div>`;
+    }
+    if (s.estatus === 'APLICADO') {
+      return `<div class="acciones-solicitud"><div class="alerta alerta-exito mb-0"><i class="fa fa-check-circle"></i>
+        <span>La deducción ya fue aplicada. El trámite concluyó.</span></div></div>`;
+    }
+    if (!s.recepcionAbierta) {
+      return `<div class="acciones-solicitud"><div class="alerta alerta-info mb-0"><i class="fa fa-info-circle"></i>
+        <span>El periodo de recepción terminó el ${fin}; ya no es posible retirar ni reenviar esta solicitud.</span></div></div>`;
+    }
+    return '';
+  },
+
+  bindAcciones() {
+    document.getElementById('lista-solicitudes').addEventListener('click', (e) => {
+      const boton = e.target.closest('[data-retirar]');
+      if (!boton) return;
+      this.idRetiro = boton.dataset.retirar;
+      this.setTexto('retiro-folio', this.idRetiro);
+      Alerta.limpiar('alerta-retiro');
+      Modal.abrir('modal-retirar');
+    });
+    document.querySelectorAll('[data-modal-cerrar]').forEach((boton) => {
+      boton.addEventListener('click', () => Modal.cerrar(boton.dataset.modalCerrar));
+    });
+    const confirmar = document.getElementById('btn-confirmar-retiro');
+    if (confirmar) confirmar.addEventListener('click', () => this.retirar());
+  },
+
+  async retirar() {
+    if (!this.idRetiro) return;
+    const confirmar = document.getElementById('btn-confirmar-retiro');
+    confirmar.disabled = true;
+    Spinner.show();
+    try {
+      await Http.put(`/solicitante/solicitudes/${encodeURIComponent(this.idRetiro)}/retirar`, {});
+      Modal.cerrar('modal-retirar');
+      Alerta.mostrar('alerta-panel', 'exito',
+        `La solicitud con folio ${this.idRetiro} fue retirada. Puede reenviarla mientras siga abierto el periodo de recepción.`);
+      this.idRetiro = null;
+      await this.cargar();
+    } catch (err) {
+      if (err.status !== 401) {
+        Alerta.mostrar('alerta-retiro', 'error', mensajeOperacion(err, 'No se pudo retirar la solicitud. Intente más tarde.'));
+      }
+    } finally {
+      confirmar.disabled = false;
+      Spinner.hide();
     }
   },
 
   setTexto(id, valor) {
     const el = document.getElementById(id);
-    if (el) el.textContent = (valor === null || valor === undefined) ? '—' : String(valor);
+    if (el) el.textContent = (valor === null || valor === undefined || valor === '') ? '—' : String(valor);
   },
 };
 
@@ -924,15 +1103,13 @@ const PanelAspirante = {
 ───────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
   Modal.iniciarCierre();
-  NavegacionActiva.iniciar();
 
   // Detectar página activa por id en <body>
   const pagina = document.body.id;
 
   switch (pagina) {
     case 'pagina-login-estudiante': LoginEstudiante.init();   break;
-    case 'pagina-panel-estatus':    PanelEstatus.init();      break;
-    case 'pagina-panel-aspirante':  PanelAspirante.init();    break;
-    case 'pagina-formulario':       FormularioSolicitud.init(); break;
+    case 'pagina-panel-estatus':
+    case 'pagina-panel-aspirante':  PanelSolicitante.init();  break;
   }
 });
