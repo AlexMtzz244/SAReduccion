@@ -958,7 +958,6 @@ const PanelAdmin = {
     document.getElementById('btn-rechazar')?.addEventListener('click', () => this.solicitarCorreccion());
     document.getElementById('btn-reautorizar')?.addEventListener('click', () => this.reautorizar());
     document.getElementById('btn-cancelar-deduccion')?.addEventListener('click', () => this.cancelarDeduccion());
-    document.getElementById('btn-aplicar-deduccion')?.addEventListener('click', () => this.aplicarDeduccion());
     document.getElementById('agregar-comentario')?.addEventListener('change', () => this.alternarComentario());
     document.getElementById('comentario-correccion')?.addEventListener('input', () => this.actualizarVistaCorreo());
     document.getElementById('confirmar-decision-correo')?.addEventListener('click', () => this.confirmarDecisionCorreo());
@@ -971,7 +970,6 @@ const PanelAdmin = {
   reautorizar() { this.prepararCorreo('Autorizado', 'ejecutarReautorizacion'); },
   solicitarCorreccion() { this.prepararCorreo('Rechazado', 'ejecutarRechazo'); },
   cancelarDeduccion() { this.prepararCorreo('Cancelado', 'ejecutarCancelacion'); },
-  aplicarDeduccion() { this.prepararCorreo('Aplicado', 'ejecutarAplicacion'); },
 
   prepararCorreo(estado, accion) {
     if (!this._solicitudActual) return;
@@ -980,8 +978,7 @@ const PanelAdmin = {
     const casilla = document.getElementById('agregar-comentario');
     casilla.checked = obligatorio;
     casilla.disabled = obligatorio;
-    document.getElementById('titulo-decision-correo').textContent =
-      estado === 'Aplicado' ? 'Aplicar deducción · cambio definitivo' : 'Confirmar ' + estado.toLowerCase();
+    document.getElementById('titulo-decision-correo').textContent = 'Confirmar ' + estado.toLowerCase();
     document.getElementById('editor-decision-correo').hidden = false;
     document.querySelector('.decision-acciones').hidden = true;
     this.alternarComentario();
@@ -1029,7 +1026,6 @@ const PanelAdmin = {
     const textos = {
       Autorizado: 'Tu solicitud fue aprobada.',
       Rechazado: 'Tu solicitud fue rechazada.',
-      Aplicado: 'La deducción de tu solicitud fue aplicada.',
       Cancelado: 'La deducción de tu solicitud fue cancelada.',
     };
     const comentario = document.getElementById('comentario-correccion').value.trim();
@@ -1047,7 +1043,6 @@ const PanelAdmin = {
       rechazar:    document.getElementById('btn-rechazar'),
       reautorizar: document.getElementById('btn-reautorizar'),
       cancelar:    document.getElementById('btn-cancelar-deduccion'),
-      aplicar:     document.getElementById('btn-aplicar-deduccion'),
     };
     const grupoComentario = document.getElementById('grupo-comentario');
     const areaDecision = document.getElementById('area-decision');
@@ -1072,7 +1067,6 @@ const PanelAdmin = {
     }
     if (esAutorizado) {
       if (botones.cancelar) botones.cancelar.style.display = '';
-      if (botones.aplicar)  botones.aplicar.style.display = '';
 
     }
   },
@@ -1165,29 +1159,6 @@ const PanelAdmin = {
       await this.cargarEstadisticas();
     } catch (err) {
       Alerta.mostrar('alerta-decision', 'error', err.message || 'No se pudo cancelar la deducción.');
-    } finally {
-      Spinner.hide();
-    }
-  },
-
-  /* ── Decisión: Aplicar una deducción autorizada (estado definitivo) ──
-     El comentario opcional se incluye en el aviso por correo. ── */
-  async ejecutarAplicacion() {
-    if (!this._solicitudActual || !this._solicitudActual.deduccion) return;
-
-
-    const idDeduccion = this._solicitudActual.deduccion.idDeduccion;
-    Spinner.show();
-    try {
-      await Http.put(`/deducciones/${idDeduccion}/aplicar`, {
-        comentario: document.getElementById('comentario-correccion')?.value?.trim() || null,
-      });
-      this.cerrarDetalle();
-      Alerta.mostrar('alerta-bandeja', 'exito', 'Deducción aplicada correctamente.', 4000);
-      await this.cargarSolicitudes();
-      await this.cargarEstadisticas();
-    } catch (err) {
-      Alerta.mostrar('alerta-decision', 'error', err.message || 'No se pudo aplicar la deducción.');
     } finally {
       Spinner.hide();
     }

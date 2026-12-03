@@ -264,13 +264,14 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
 
   doc.querySelector('button[data-accion="detalle"][data-id="102"]').click();
   await espera(() => doc.getElementById('modal-detalle').classList.contains('activo'));
-  doc.getElementById('btn-aplicar-deduccion').click();
+  ok(!doc.getElementById('btn-aplicar-deduccion'), 'panel ya no muestra el boton Aplicar deduccion');
+  doc.getElementById('btn-cancelar-deduccion').click();
   doc.getElementById('agregar-comentario').click();
-  doc.getElementById('comentario-correccion').value = 'Aplicada hoy';
+  doc.getElementById('comentario-correccion').value = 'Cancelada hoy';
   doc.getElementById('confirmar-decision-correo').click();
-  await espera(() => reqs.some((r) => r.url === '/api/deducciones/55/aplicar'));
-  const putAp = reqs.find((r) => r.url === '/api/deducciones/55/aplicar');
-  ok(putAp.cuerpo.comentario === 'Aplicada hoy' && putAp.headers['X-CSRF-TOKEN'] === 'tok-adm-1', 'PUT aplicar envia comentario opcional y CSRF');
+  await espera(() => reqs.some((r) => r.url === '/api/deducciones/55/cancelar'));
+  const putCan = reqs.find((r) => r.url === '/api/deducciones/55/cancelar');
+  ok(putCan.cuerpo.comentario === 'Cancelada hoy' && putCan.headers['X-CSRF-TOKEN'] === 'tok-adm-1', 'PUT cancelar envia comentario opcional y CSRF');
 
   doc.querySelector('button[data-accion="detalle"][data-id="101"]').click();
   await espera(() => doc.getElementById('modal-detalle').classList.contains('activo'));
