@@ -27,8 +27,8 @@ BEGIN
  -- 1. Transaccion autonoma: el evento sobrevive al ROLLBACK de quien lo invoca.
  PKG_SEGURIDAD.registrar_evento('21281181','estudiante','10.0.0.5','LOGIN_FALLIDO','Prueba','TEST-E1-1');
  ROLLBACK;
- SELECT COUNT(*) INTO n FROM SEG_AUDITORIA_ACCESOS WHERE correlation_id='TEST-E1-1';
- ok(n=1,'el registro persiste tras ROLLBACK (transaccion autonoma)');
+ SELECT COUNT(*) INTO n FROM SEG_AUDITORIA_ACCESOS WHERE correlation_id='TEST-E1-1' AND direccion_ip='10.0.0.5';
+ ok(n=1,'el registro con IPv4 persiste tras ROLLBACK (transaccion autonoma)');
 
  -- 2. Normalizacion de perfil.
  SELECT tipo_perfil INTO v_perfil FROM SEG_AUDITORIA_ACCESOS WHERE correlation_id='TEST-E1-1';
@@ -38,11 +38,21 @@ BEGIN
  ok(v_perfil='DESCONOCIDO','un perfil no reconocido se guarda como DESCONOCIDO');
 
  -- 3. Valores largos se truncan en lugar de fallar.
- PKG_SEGURIDAD.registrar_evento(RPAD('X',200,'X'),'ADMINISTRADOR',RPAD('1',100,'1'),'LOGOUT',
+ PKG_SEGURIDAD.registrar_evento(RPAD('X',200,'X'),'ADMINISTRADOR','::ffff:192.0.2.128','LOGOUT',
    RPAD('D',1000,'D'),'TEST-E1-3');
  SELECT COUNT(*) INTO n FROM SEG_AUDITORIA_ACCESOS
-  WHERE correlation_id='TEST-E1-3' AND LENGTH(identificador_usuario)=64 AND LENGTH(detalle)=400;
- ok(n=1,'los valores largos se truncan');
+  WHERE correlation_id='TEST-E1-3' AND LENGTH(identificador_usuario)=64 AND LENGTH(detalle)=400
+    AND direccion_ip='::ffff:192.0.2.128';
+ ok(n=1,'identificador y detalle se truncan y se conserva la IPv6');
+
+ FOR r IN (SELECT RPAD('1',100,'1') ip FROM dual
+           UNION ALL SELECT '256.0.0.1' FROM dual
+           UNION ALL SELECT '2001::db8::1' FROM dual) LOOP
+  PKG_SEGURIDAD.registrar_evento('X','ESTUDIANTE',r.ip,'LOGOUT',NULL,'TEST-E1-3-IP');
+ END LOOP;
+ SELECT COUNT(*) INTO n FROM SEG_AUDITORIA_ACCESOS
+  WHERE correlation_id='TEST-E1-3-IP' AND direccion_ip IS NULL;
+ ok(n=3,'las IP invalidas se guardan como NULL');
 
  -- 4. Un evento fuera del catalogo se rechaza.
  BEGIN

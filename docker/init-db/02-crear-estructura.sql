@@ -153,7 +153,14 @@ CREATE TABLE Aspirantes (
     CONSTRAINT fk_aspirante_periodo
         FOREIGN KEY (periodo) REFERENCES Periodos(id_periodo),
     CONSTRAINT ck_aspirantes_anio CHECK (anio BETWEEN 2000 AND 2200),
-    CONSTRAINT ck_aspirantes_curp CHECK (LENGTH(curp) = 18),
+    CONSTRAINT ck_aspirantes_ficha CHECK (REGEXP_LIKE(ficha, '^[A-Z0-9]{1,18}$', 'c')),
+    CONSTRAINT ck_aspirantes_curp CHECK (
+        REGEXP_LIKE(curp,
+            '^[A-Z][AEIOUX][A-Z]{2}[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])[HM]' ||
+            '(AS|BC|BS|CC|CL|CM|CS|CH|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)' ||
+            '[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9][0-9]$',
+            'c')
+    ),
     CONSTRAINT ck_aspirantes_semestre CHECK (semestre IS NULL OR semestre BETWEEN 1 AND 20),
     CONSTRAINT ck_aspirantes_correo CHECK (
         REGEXP_LIKE(
@@ -175,7 +182,7 @@ CREATE TABLE Administradores (
     CONSTRAINT ck_administradores_correo CHECK (
         correo IS NULL OR REGEXP_LIKE(
             correo,
-            '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
+            '^[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$',
             'i')
     )
 );
@@ -226,7 +233,17 @@ CREATE TABLE Historial_Convocatorias (
     CONSTRAINT fk_hconv_conv FOREIGN KEY (id_convocatoria)
         REFERENCES Convocatorias(id_convocatoria),
     CONSTRAINT fk_hconv_admin FOREIGN KEY (id_administrador)
-        REFERENCES Administradores(id_administrador)
+        REFERENCES Administradores(id_administrador),
+    CONSTRAINT ck_hconv_fechas_anteriores CHECK (
+        TRUNC(inicio_anterior) <= TRUNC(fin_anterior)
+        AND TRUNC(fin_anterior) <= TRUNC(autorizacion_anterior)
+        AND TRUNC(autorizacion_anterior) <= TRUNC(aplicacion_anterior)
+    ),
+    CONSTRAINT ck_hconv_fechas_nuevas CHECK (
+        TRUNC(inicio_nuevo) <= TRUNC(fin_nuevo)
+        AND TRUNC(fin_nuevo) <= TRUNC(autorizacion_nueva)
+        AND TRUNC(autorizacion_nueva) <= TRUNC(aplicacion_nueva)
+    )
 );
 
 -- ------------------------------------------------------------------------
@@ -559,7 +576,10 @@ CREATE TABLE Historial_Deducciones (
     monto_deduccion         NUMBER(10,2) NOT NULL,
     monto_final             NUMBER(10,2) NOT NULL,
     fecha_registro          DATE DEFAULT SYSDATE NOT NULL,
-    CONSTRAINT ck_hd_montos CHECK (monto_pago >= 0 AND monto_deduccion >= 0 AND monto_final = monto_pago - monto_deduccion),
+    CONSTRAINT ck_hd_montos CHECK (
+        monto_pago >= 0 AND monto_deduccion >= 0 AND monto_deduccion <= monto_pago
+        AND monto_final = monto_pago - monto_deduccion
+    ),
     CONSTRAINT fk_hd_tipo FOREIGN KEY (id_tipo_solicitud) REFERENCES Tipo_Solicitudes(id_tipo_solicitud),
     CONSTRAINT fk_hd_deduccion
         FOREIGN KEY (id_deduccion_autorizada) REFERENCES Deducciones_autorizadas(id_deduccion_autorizada),
@@ -840,6 +860,9 @@ DECLARE
     v_periodo NUMBER;
     v_anio NUMBER;
 BEGIN
+    IF INSERTING AND (:NEW.id_estatus_solicitud IS NULL OR :NEW.id_estatus_solicitud <> 1) THEN
+        RAISE_APPLICATION_ERROR(-20008,'Una solicitud debe iniciar en PENDIENTE');
+    END IF;
     SELECT id_tipo_solicitud INTO v_tipo FROM Formularios
      WHERE id_formulario = :NEW.id_formulario;
     IF v_tipo <> :NEW.id_tipo_solicitud THEN
@@ -899,7 +922,8 @@ BEGIN
       WHERE id_formulario=v_formulario AND id_pregunta=:NEW.id_pregunta;
     IF v_count=0 THEN RAISE_APPLICATION_ERROR(-20009,'Pregunta ajena al formulario'); END IF;
     IF v_tipo=1 THEN
-        IF TRIM(:NEW.texto_respuesta) IS NULL OR :NEW.id_opcion IS NOT NULL THEN
+        IF :NEW.texto_respuesta IS NULL OR REGEXP_LIKE(:NEW.texto_respuesta,'^[[:space:]]*$')
+           OR :NEW.id_opcion IS NOT NULL THEN
             RAISE_APPLICATION_ERROR(-20010,'ABIERTA requiere texto y no admite opcion');
         END IF;
     ELSIF v_tipo IN (2,3) THEN
@@ -917,7 +941,7 @@ BEGIN
                 RAISE_APPLICATION_ERROR(-20014,'OPCION_UNICA no admite especificacion');
             END IF;
         ELSIF v_especificacion=1 THEN
-            IF TRIM(:NEW.texto_respuesta) IS NULL THEN
+            IF :NEW.texto_respuesta IS NULL OR REGEXP_LIKE(:NEW.texto_respuesta,'^[[:space:]]*$') THEN
                 RAISE_APPLICATION_ERROR(-20017,'Esta opcion requiere especificacion');
             END IF;
         ELSIF :NEW.texto_respuesta IS NOT NULL THEN

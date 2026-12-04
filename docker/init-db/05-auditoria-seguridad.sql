@@ -92,11 +92,51 @@ CREATE OR REPLACE PACKAGE PKG_SEGURIDAD AUTHID DEFINER AS
 END PKG_SEGURIDAD;
 /
 CREATE OR REPLACE PACKAGE BODY PKG_SEGURIDAD AS
+ FUNCTION ipv4_valida(p_ip VARCHAR2) RETURN BOOLEAN IS
+  c_octeto CONSTANT VARCHAR2(50) := '(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]?|0)';
+ BEGIN
+  RETURN p_ip IS NOT NULL AND REGEXP_LIKE(p_ip,'^('||c_octeto||'\.){3}'||c_octeto||'$','c');
+ END;
+
+ FUNCTION ip_valida(p_ip VARCHAR2) RETURN BOOLEAN IS
+  v_ip VARCHAR2(45);
+  v_ultimo_separador PLS_INTEGER;
+  v_grupos PLS_INTEGER;
+ BEGIN
+  IF p_ip IS NULL OR LENGTH(p_ip)>45 THEN
+   RETURN FALSE;
+  END IF;
+  IF INSTR(p_ip,':')=0 THEN
+   RETURN ipv4_valida(p_ip);
+  END IF;
+
+  v_ip := p_ip;
+  IF INSTR(v_ip,'.')>0 THEN
+   v_ultimo_separador := INSTR(v_ip,':',-1);
+   IF NOT ipv4_valida(SUBSTR(v_ip,v_ultimo_separador+1)) THEN
+    RETURN FALSE;
+   END IF;
+   -- La cola IPv4 ocupa dos grupos de 16 bits.
+   v_ip := SUBSTR(v_ip,1,v_ultimo_separador)||'0:0';
+  END IF;
+  IF NOT REGEXP_LIKE(v_ip,'^[0-9A-Fa-f:]+$','c')
+     OR REGEXP_LIKE(v_ip,'[0-9A-Fa-f]{5}|:::|^:[^:]|[^:]:$','c') THEN
+   RETURN FALSE;
+  END IF;
+
+  v_grupos := REGEXP_COUNT(v_ip,'[0-9A-Fa-f]+',1,'c');
+  IF INSTR(v_ip,'::')=0 THEN
+   RETURN v_grupos=8;
+  END IF;
+  RETURN INSTR(v_ip,'::',1,2)=0 AND v_grupos<8;
+ END;
+
  PROCEDURE registrar_evento(p_identificador IN VARCHAR2,p_tipo_perfil IN VARCHAR2,
    p_direccion_ip IN VARCHAR2,p_evento IN VARCHAR2,p_detalle IN VARCHAR2,p_correlation_id IN VARCHAR2) IS
   PRAGMA AUTONOMOUS_TRANSACTION;
   v_perfil VARCHAR2(200);
   v_evento VARCHAR2(200);
+  v_ip SEG_AUDITORIA_ACCESOS.direccion_ip%TYPE;
  BEGIN
   v_perfil := UPPER(TRIM(SUBSTR(p_tipo_perfil,1,200)));
   v_evento := UPPER(TRIM(SUBSTR(p_evento,1,200)));
@@ -108,11 +148,14 @@ CREATE OR REPLACE PACKAGE BODY PKG_SEGURIDAD AS
   IF v_perfil IS NULL OR v_perfil NOT IN ('ESTUDIANTE','ASPIRANTE','ADMINISTRADOR') THEN
    v_perfil := 'DESCONOCIDO';
   END IF;
+  IF ip_valida(TRIM(p_direccion_ip)) THEN
+   v_ip := TRIM(p_direccion_ip);
+  END IF;
   INSERT INTO SEG_AUDITORIA_ACCESOS
    (id_auditoria,fecha_evento,identificador_usuario,tipo_perfil,direccion_ip,evento,detalle,correlation_id)
   VALUES
    (seq_seg_auditoria_accesos.NEXTVAL,SYSTIMESTAMP,SUBSTR(TRIM(p_identificador),1,64),v_perfil,
-    SUBSTR(TRIM(p_direccion_ip),1,45),v_evento,SUBSTR(p_detalle,1,400),SUBSTR(TRIM(p_correlation_id),1,64));
+    v_ip,v_evento,SUBSTR(p_detalle,1,400),SUBSTR(TRIM(p_correlation_id),1,64));
   COMMIT;
  EXCEPTION WHEN OTHERS THEN
   ROLLBACK;

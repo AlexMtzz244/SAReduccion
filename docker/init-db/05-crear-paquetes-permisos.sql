@@ -42,6 +42,8 @@ CREATE OR REPLACE PACKAGE PKG_SOLICITUDES_CORE AUTHID DEFINER AS
  PROCEDURE retirar(p_solicitud NUMBER,p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER);
  PROCEDURE reenviar(p_solicitud NUMBER,p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER,
    p_tipo NUMBER,p_form NUMBER,p_respuestas CLOB);
+ PROCEDURE obtener_montos(p_conv NUMBER,p_tipo NUMBER,p_mi NUMBER,p_mr NUMBER,
+  p_pago OUT NUMBER,p_descuento OUT NUMBER,p_final OUT NUMBER);
  -- TEMPORAL (prueba de PDF): el solicitante aplica su propia deduccion autorizada.
  PROCEDURE aplicar_propia(p_solicitud NUMBER,p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER);
  -- Consultas del panel del solicitante (equipo 3). Exactamente uno de
@@ -102,12 +104,12 @@ CREATE OR REPLACE PACKAGE BODY PKG_SOLICITUDES_CORE AS
   -- Rechaza ids duplicados, nulos y preguntas ajenas al formulario.
   SELECT COUNT(*) INTO n FROM (
    SELECT j.id_pregunta FROM JSON_TABLE(p_respuestas,'$[*]'
-     COLUMNS (id_pregunta NUMBER PATH '$.id_pregunta' NULL ON ERROR)) j
+     COLUMNS (id_pregunta NUMBER PATH '$.id_pregunta' ERROR ON ERROR NULL ON EMPTY)) j
    GROUP BY j.id_pregunta HAVING COUNT(*)>1 OR j.id_pregunta IS NULL
   );
   IF n>0 THEN RAISE_APPLICATION_ERROR(-20853,'Preguntas repetidas o sin identificador'); END IF;
   SELECT COUNT(*) INTO n FROM JSON_TABLE(p_respuestas,'$[*]'
-    COLUMNS (id_pregunta NUMBER PATH '$.id_pregunta' NULL ON ERROR)) j
+    COLUMNS (id_pregunta NUMBER PATH '$.id_pregunta' ERROR ON ERROR NULL ON EMPTY)) j
    WHERE NOT EXISTS (SELECT 1 FROM Formulario_Preguntas fp
                      WHERE fp.id_formulario=p_form AND fp.id_pregunta=j.id_pregunta);
   IF n>0 THEN RAISE_APPLICATION_ERROR(-20854,'Respuesta a pregunta ajena al formulario'); END IF;
@@ -124,8 +126,8 @@ CREATE OR REPLACE PACKAGE BODY PKG_SOLICITUDES_CORE AS
   SELECT seq_respuestas.NEXTVAL,p_solicitud,j.id_pregunta,j.id_opcion,j.texto_respuesta
   FROM JSON_TABLE(p_respuestas,'$[*]'
     COLUMNS (id_pregunta NUMBER PATH '$.id_pregunta' ERROR ON ERROR,
-             id_opcion NUMBER PATH '$.id_opcion' NULL ON ERROR,
-             texto_respuesta VARCHAR2(4000) PATH '$.texto_respuesta' NULL ON ERROR)) j;
+             id_opcion NUMBER PATH '$.id_opcion' ERROR ON ERROR NULL ON EMPTY,
+             texto_respuesta VARCHAR2(4000) PATH '$.texto_respuesta' ERROR ON ERROR NULL ON EMPTY)) j;
  END;
  PROCEDURE registrar_solicitud(p_solicitud NUMBER,p_admin VARCHAR2 DEFAULT NULL,p_comentario VARCHAR2 DEFAULT NULL) IS
   s Solicitudes%ROWTYPE;
@@ -203,11 +205,28 @@ CREATE OR REPLACE PACKAGE BODY PKG_SOLICITUDES_CORE AS
   registrar_solicitud(p_solicitud);
  EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_reenviar_solicitud; RAISE;
  END;
+ PROCEDURE obtener_montos(p_conv NUMBER,p_tipo NUMBER,p_mi NUMBER,p_mr NUMBER,
+  p_pago OUT NUMBER,p_descuento OUT NUMBER,p_final OUT NUMBER) IS
+ BEGIN
+  IF (p_mi IS NULL AND p_mr IS NULL) OR (p_mi IS NOT NULL AND p_mr IS NOT NULL) THEN
+   RAISE_APPLICATION_ERROR(-20871,'Indicar exactamente un monto base');
+  END IF;
+  IF p_mi IS NOT NULL THEN
+   SELECT monto_pago INTO p_pago FROM Monto_Inscripciones WHERE id_monto_inscripcion=p_mi;
+  ELSE
+   SELECT monto_pago INTO p_pago FROM Monto_Reinscripciones WHERE id_monto_reinscripcion=p_mr;
+  END IF;
+  SELECT monto_deduccion INTO p_descuento FROM Convocatorias_TipoSolicitudes
+   WHERE id_convocatoria=p_conv AND id_tipo_solicitud=p_tipo;
+  IF p_descuento>p_pago THEN RAISE_APPLICATION_ERROR(-20872,'Deduccion mayor que monto base'); END IF;
+  p_final:=p_pago-p_descuento;
+ END;
  -- TEMPORAL (prueba de PDF). Quitar junto con el boton cuando se valide.
  -- Los CHECK chk_historial_administrador y chk_hd_administrador exigen un
  -- administrador en los movimientos de estatus 5: se atribuye al que autorizo.
  PROCEDURE aplicar_propia(p_solicitud NUMBER,p_control VARCHAR2,p_ficha VARCHAR2,p_periodo NUMBER,p_anio NUMBER) IS
   s Solicitudes%ROWTYPE;d Deducciones_autorizadas%ROWTYPE;v_lim DATE;
+  v_pago NUMBER;v_desc NUMBER;v_final NUMBER;
  BEGIN
   SAVEPOINT sp_aplicar_propia;
   SELECT * INTO s FROM Solicitudes WHERE id_solicitud=p_solicitud FOR UPDATE;
@@ -225,7 +244,10 @@ CREATE OR REPLACE PACKAGE BODY PKG_SOLICITUDES_CORE AS
   END IF;
   SELECT fecha_limite_aplicacion INTO v_lim FROM Convocatorias WHERE id_convocatoria=s.id_convocatoria;
   IF TRUNC(SYSDATE)>TRUNC(v_lim) THEN RAISE_APPLICATION_ERROR(-20865,'Plazo de aplicacion cerrado'); END IF;
-  UPDATE Deducciones_autorizadas SET estatus_deduccion=5
+  obtener_montos(s.id_convocatoria,s.id_tipo_solicitud,d.id_monto_inscripcion,d.id_monto_reinscripcion,
+   v_pago,v_desc,v_final);
+  UPDATE Deducciones_autorizadas SET estatus_deduccion=5,
+   monto_pago=v_pago,monto_deduccion=v_desc,monto_final=v_final
    WHERE id_deduccion_autorizada=d.id_deduccion_autorizada;
   UPDATE Solicitudes SET id_estatus_solicitud=5 WHERE id_solicitud=p_solicitud;
   registrar_solicitud(p_solicitud,d.id_administrador,'Deduccion aplicada (descarga de PDF)');
@@ -571,22 +593,6 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
   ELSE v_lim:=c.fecha_limite_aplicacion; END IF;
   IF TRUNC(SYSDATE)>TRUNC(v_lim) THEN RAISE_APPLICATION_ERROR(-20870,'Plazo administrativo cerrado'); END IF;
  END;
- PROCEDURE obtener_montos(p_conv NUMBER,p_tipo NUMBER,p_mi NUMBER,p_mr NUMBER,
-  p_pago OUT NUMBER,p_descuento OUT NUMBER,p_final OUT NUMBER) IS
- BEGIN
-  IF (p_mi IS NULL AND p_mr IS NULL) OR (p_mi IS NOT NULL AND p_mr IS NOT NULL) THEN
-   RAISE_APPLICATION_ERROR(-20871,'Indicar exactamente un monto base');
-  END IF;
-  IF p_mi IS NOT NULL THEN
-   SELECT monto_pago INTO p_pago FROM Monto_Inscripciones WHERE id_monto_inscripcion=p_mi;
-  ELSE
-   SELECT monto_pago INTO p_pago FROM Monto_Reinscripciones WHERE id_monto_reinscripcion=p_mr;
-  END IF;
-  SELECT monto_deduccion INTO p_descuento FROM Convocatorias_TipoSolicitudes
-   WHERE id_convocatoria=p_conv AND id_tipo_solicitud=p_tipo;
-  IF p_descuento>p_pago THEN RAISE_APPLICATION_ERROR(-20872,'Deduccion mayor que monto base'); END IF;
-  p_final:=p_pago-p_descuento;
- END;
  PROCEDURE listar_estudiantes(p_id_administrador VARCHAR2,p_resultado OUT SYS_REFCURSOR) IS
  BEGIN
   PKG_SOLICITUDES_CORE.validar_administrador(p_id_administrador);
@@ -694,7 +700,9 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
   SELECT * INTO s FROM Solicitudes WHERE id_solicitud=p_solicitud FOR UPDATE;
   comprobar_plazo(s.id_convocatoria,'AUTORIZAR');
   IF s.id_estatus_solicitud<>1 THEN RAISE_APPLICATION_ERROR(-20873,'Solo se rechazan solicitudes pendientes'); END IF;
-  IF TRIM(p_comentario) IS NULL THEN RAISE_APPLICATION_ERROR(-20874,'Indicar motivo del rechazo'); END IF;
+  IF p_comentario IS NULL OR REGEXP_LIKE(p_comentario,'^[[:space:]]*$') THEN
+   RAISE_APPLICATION_ERROR(-20874,'Indicar motivo del rechazo');
+  END IF;
   UPDATE Solicitudes SET id_estatus_solicitud=3 WHERE id_solicitud=p_solicitud;
   PKG_SOLICITUDES_CORE.registrar_solicitud(p_solicitud,p_id_administrador,p_comentario);
  EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_rechazar; RAISE;
@@ -715,7 +723,12 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
    SELECT COUNT(*) INTO v_est FROM Deducciones_autorizadas WHERE id_solicitud=p_solicitud AND estatus_deduccion<>4;
    IF v_est>0 THEN RAISE_APPLICATION_ERROR(-20877,'Deduccion previa no cancelada'); END IF;
   END IF;
-  obtener_montos(s.id_convocatoria,s.id_tipo_solicitud,p_id_monto_inscripcion,p_id_monto_reinscripcion,
+  -- ORA-20876: inscripcion para aspirante, reinscripcion para estudiante.
+  IF (s.num_control IS NOT NULL AND p_id_monto_inscripcion IS NOT NULL AND p_id_monto_reinscripcion IS NULL)
+     OR (s.ficha IS NOT NULL AND p_id_monto_reinscripcion IS NOT NULL AND p_id_monto_inscripcion IS NULL) THEN
+   RAISE_APPLICATION_ERROR(-20876,'El monto base no corresponde al origen de la solicitud');
+  END IF;
+  PKG_SOLICITUDES_CORE.obtener_montos(s.id_convocatoria,s.id_tipo_solicitud,p_id_monto_inscripcion,p_id_monto_reinscripcion,
    v_pago,v_desc,v_final);
   SELECT COUNT(*),MIN(id_deduccion_autorizada) INTO v_est,v_ded
     FROM Deducciones_autorizadas WHERE id_solicitud=p_solicitud;
@@ -777,7 +790,7 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
   IF d.estatus_deduccion<>2 OR s.id_estatus_solicitud<>2 THEN
    RAISE_APPLICATION_ERROR(-20881,'Solo se aplica una deduccion autorizada');
   END IF;
-  obtener_montos(s.id_convocatoria,s.id_tipo_solicitud,d.id_monto_inscripcion,d.id_monto_reinscripcion,
+  PKG_SOLICITUDES_CORE.obtener_montos(s.id_convocatoria,s.id_tipo_solicitud,d.id_monto_inscripcion,d.id_monto_reinscripcion,
    v_pago,v_desc,v_final);
   -- Aplicar no cambia al administrador que autorizo: la aplicacion queda
   -- registrada en Historial_Deducciones con el administrador que la ejecuta.
@@ -853,7 +866,8 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
   IF TRUNC(SYSDATE)>TRUNC(c.fecha_limite_aplicacion) THEN
    RAISE_APPLICATION_ERROR(-20882,'Convocatoria cerrada definitivamente');
   END IF;
-  IF TRUNC(p_inicio)>TRUNC(p_fin) OR TRUNC(p_fin)>TRUNC(p_limite_autorizacion)
+  IF p_inicio IS NULL OR p_fin IS NULL OR p_limite_autorizacion IS NULL OR p_limite_aplicacion IS NULL
+     OR TRUNC(p_inicio)>TRUNC(p_fin) OR TRUNC(p_fin)>TRUNC(p_limite_autorizacion)
      OR TRUNC(p_limite_autorizacion)>TRUNC(p_limite_aplicacion) THEN
    RAISE_APPLICATION_ERROR(-20883,'Orden de fechas invalido');
   END IF;
@@ -881,6 +895,12 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
    p_inicio,p_fin,p_limite_autorizacion,p_limite_aplicacion);
  EXCEPTION WHEN OTHERS THEN ROLLBACK TO sp_fechas; RAISE;
  END;
+
+ FUNCTION monto_oficial_valido(p_monto NUMBER) RETURN BOOLEAN IS
+ BEGIN
+  RETURN p_monto IS NOT NULL AND p_monto>=0 AND p_monto<100000000 AND p_monto=ROUND(p_monto,2);
+ END;
+
 -- actualizar_monto_oficial: cambia el monto oficial de un tipo de solicitud
  -- dentro de una convocatoria.
  -- Equipo 4 (historial de montos):
@@ -899,7 +919,7 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
   SAVEPOINT sp_monto;
   PKG_SOLICITUDES_CORE.validar_administrador(p_id_administrador);
   comprobar_plazo(p_convocatoria,'AUTORIZAR');
-  IF p_monto IS NULL OR p_monto<0 THEN RAISE_APPLICATION_ERROR(-20886,'Monto invalido'); END IF;
+  IF NOT monto_oficial_valido(p_monto) THEN RAISE_APPLICATION_ERROR(-20886,'Monto invalido'); END IF;
   BEGIN
    SELECT monto_deduccion INTO v_monto_anterior
      FROM Convocatorias_TipoSolicitudes
@@ -959,11 +979,7 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
     IF TRUNC(p_limite_autorizacion)<TRUNC(SYSDATE) THEN
       RAISE_APPLICATION_ERROR(-20912,'Plazo de autorizacion ya vencido');
     END IF;
-    IF p_monto_trabajador IS NULL OR p_monto_homologado IS NULL
-       OR p_monto_trabajador<0 OR p_monto_homologado<0
-       OR p_monto_trabajador<>ROUND(p_monto_trabajador,2)
-       OR p_monto_homologado<>ROUND(p_monto_homologado,2)
-       OR p_monto_trabajador>=100000000 OR p_monto_homologado>=100000000 THEN
+    IF NOT monto_oficial_valido(p_monto_trabajador) OR NOT monto_oficial_valido(p_monto_homologado) THEN
       RAISE_APPLICATION_ERROR(-20913,'Montos de deduccion invalidos');
     END IF;
     SELECT COUNT(*) INTO v_n FROM Tipo_Solicitudes WHERE id_tipo_solicitud IN (1,2);
@@ -1095,6 +1111,12 @@ CREATE OR REPLACE PACKAGE BODY PKG_ADMINISTRADOR AS
       WHEN NO_DATA_FOUND THEN
         RAISE_APPLICATION_ERROR(-20887,'Tipo no configurado en convocatoria');
     END;
+    IF p_inicio IS NULL OR p_fin IS NULL OR p_limite_autorizacion IS NULL OR p_limite_aplicacion IS NULL THEN
+      RAISE_APPLICATION_ERROR(-20883,'Orden de fechas invalido');
+    END IF;
+    IF p_monto_trabajador IS NULL OR p_monto_homologado IS NULL THEN
+      RAISE_APPLICATION_ERROR(-20886,'Monto invalido');
+    END IF;
     p_fechas_mod:=0;
     p_trabajador_mod:=0;
     p_homologado_mod:=0;
@@ -1164,6 +1186,16 @@ BEGIN
 END;
 /
 
+CREATE OR REPLACE TRIGGER trg_hist_montos_inmutable
+BEFORE UPDATE OR DELETE ON Historial_Montos_Convocatoria
+FOR EACH ROW
+BEGIN
+  IF UPDATING OR NOT PKG_ADMINISTRADOR.convocatoria_en_baja(:OLD.id_convocatoria) THEN
+    RAISE_APPLICATION_ERROR(-20076,'Historial de montos inmutable');
+  END IF;
+END;
+/
+
 -- Protege la modificacion directa de montos oficiales despues del plazo;
 -- permite retirarlos cuando se elimina la convocatoria completa.
 CREATE OR REPLACE TRIGGER trg_cts_plazo
@@ -1173,6 +1205,10 @@ DECLARE
   v_limite DATE;
   v_convocatoria NUMBER;
 BEGIN
+  IF UPDATING AND (:NEW.id_convocatoria IS NULL OR :NEW.id_tipo_solicitud IS NULL
+     OR :NEW.id_convocatoria<>:OLD.id_convocatoria OR :NEW.id_tipo_solicitud<>:OLD.id_tipo_solicitud) THEN
+    RAISE_APPLICATION_ERROR(-20077,'La clave de configuracion de montos es inmutable');
+  END IF;
   IF DELETING THEN
     v_convocatoria := :OLD.id_convocatoria;
     IF PKG_ADMINISTRADOR.convocatoria_en_baja(v_convocatoria) THEN

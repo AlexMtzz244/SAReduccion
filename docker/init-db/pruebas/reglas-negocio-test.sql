@@ -15,6 +15,7 @@ PROMPT ===== PRUEBAS REGLAS DE NEGOCIO PL/SQL =====
 DECLARE
   v_conv NUMBER;
   v_mr NUMBER;
+  v_mi NUMBER;
   v_p1 NUMBER; v_p2 NUMBER; v_p3 NUMBER;
   v_p5 NUMBER; v_p6 NUMBER; v_p7 NUMBER; v_p8 NUMBER;
   v_p9 NUMBER; v_p10 NUMBER; v_p11 NUMBER; v_p12 NUMBER;
@@ -26,6 +27,7 @@ DECLARE
   v_ohvig NUMBER; v_ohant NUMBER; v_ohact NUMBER; v_ohtip NUMBER; v_ohdat NUMBER; v_ohdec NUMBER;
   v_sol NUMBER;
   v_sol_dup NUMBER;
+  v_sol_aspirante NUMBER;
   v_ded NUMBER;
   v_hist NUMBER;
   v_est NUMBER;
@@ -63,6 +65,7 @@ BEGIN
    WHERE TRUNC(SYSDATE) BETWEEN TRUNC(fecha_inicio_solicitudes) AND TRUNC(fecha_fin_solicitudes)
    FETCH FIRST 1 ROW ONLY;
 
+  SELECT MAX(id_monto_inscripcion) INTO v_mi FROM Monto_Inscripciones;
   SELECT MAX(id_monto_reinscripcion) INTO v_mr FROM Monto_Reinscripciones;
   SELECT monto_pago INTO v_monto_pago FROM Monto_Reinscripciones WHERE id_monto_reinscripcion = v_mr;
   SELECT monto_deduccion INTO v_monto_orig
@@ -148,6 +151,14 @@ BEGIN
   INSERT INTO Estudiantes(numero_control, nombre, primer_apellido, segundo_apellido, carrera, semestre)
   VALUES('T9999999', 'Prueba', 'Reglas', 'Negocio', 'Ingenieria en Sistemas', 5);
 
+  BEGIN
+    INSERT INTO Solicitudes(num_control,id_convocatoria,id_tipo_solicitud,id_formulario,id_estatus_solicitud)
+    VALUES ('T9999999',v_conv,1,1,5);
+    ok(FALSE, '1 previo. alta en estado APLICADO debe rechazarse');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20008, '1 previo. alta exige estado PENDIENTE (-20008)');
+  END;
+
   -- 1. Crear solicitud inicial via PKG_FORMULARIO -> estado PENDIENTE e historial inicial.
   PKG_FORMULARIO.crear_solicitud('T9999999', NULL, NULL, NULL, v_conv, 1, 1, v_json_f1, v_sol);
   SELECT id_estatus_solicitud INTO v_est FROM Solicitudes WHERE id_solicitud = v_sol;
@@ -162,14 +173,6 @@ BEGIN
     ok(SQLCODE = -1, '2. rechaza segunda solicitud en misma convocatoria (ORA-00001)');
   END;
 
-  -- 3. Validaciones de formulario: obligatoria faltante, ajena y mixta sin especificacion.
-  BEGIN
-    PKG_ESTUDIANTE.reenviar_solicitud('T9999999', v_sol, 1, 1, '[{"id_pregunta":' || v_p1 || ',"texto_respuesta":"X"}]');
-    ok(FALSE, '3a. debe rechazar pregunta obligatoria omitida');
-  EXCEPTION WHEN OTHERS THEN
-    ok(SQLCODE = -20855 OR SQLCODE = -20862, '3a. valida obligatoriedad de preguntas');
-  END;
-
   -- 4. Retiro de solicitud PENDIENTE y bloqueo de doble retiro.
   PKG_ESTUDIANTE.retirar_solicitud('T9999999', v_sol);
   SELECT id_estatus_solicitud INTO v_est FROM Solicitudes WHERE id_solicitud = v_sol;
@@ -180,6 +183,14 @@ BEGIN
     ok(FALSE, '4b. segundo retiro debe rechazarse');
   EXCEPTION WHEN OTHERS THEN
     ok(SQLCODE = -20859, '4b. rechaza retiro de solicitud no pendiente (-20859)');
+  END;
+
+  -- 3a. El reenvio valida las preguntas obligatorias desde RETIRADO.
+  BEGIN
+    PKG_ESTUDIANTE.reenviar_solicitud('T9999999', v_sol, 1, 1, '[{"id_pregunta":' || v_p1 || ',"texto_respuesta":"X"}]');
+    ok(FALSE, '3a. debe rechazar pregunta obligatoria omitida');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20855, '3a. valida obligatoriedad de preguntas');
   END;
 
   -- 5. Validaciones de respuesta al reenviar (pregunta ajena y mixta sin especificacion).
@@ -198,6 +209,22 @@ BEGIN
     ok(SQLCODE = -20017, '5b. trigger exige especificacion en opcion mixta (-20017)');
   END;
 
+  BEGIN
+    PKG_ESTUDIANTE.reenviar_solicitud('T9999999', v_sol, 1, 1,
+      REPLACE(v_json_f1, '"texto_respuesta":"CLV-TEST"', '"texto_respuesta":{"dato":"CLV-TEST"}'));
+    ok(FALSE, '5c. texto JSON no escalar debe rechazarse');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -40456, '5c. rechaza objeto en texto_respuesta (-40456)');
+  END;
+
+  BEGIN
+    PKG_ESTUDIANTE.reenviar_solicitud('T9999999', v_sol, 1, 1,
+      REPLACE(v_json_f1, 'CLV-TEST', ' \t\n '));
+    ok(FALSE, '5d. respuesta abierta en blanco debe rechazarse');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20010, '5d. rechaza espacios, tabuladores y saltos en respuesta (-20010)');
+  END;
+
   -- 6. Reenvio valido cambiando tipo 1 -> 2 conserva el mismo ID y reemplaza respuestas.
   PKG_ESTUDIANTE.reenviar_solicitud('T9999999', v_sol, 2, 2, v_json_f2);
   SELECT id_estatus_solicitud INTO v_est FROM Solicitudes WHERE id_solicitud = v_sol;
@@ -206,7 +233,7 @@ BEGIN
 
   -- 7. Rechazo administrativo exige comentario y permite reenvio posterior.
   BEGIN
-    PKG_ADMINISTRADOR.rechazar_solicitud('SA01', v_sol, '   ');
+    PKG_ADMINISTRADOR.rechazar_solicitud('SA01', v_sol, ' ' || CHR(9) || CHR(10));
     ok(FALSE, '7a. rechazo sin comentario debe rechazarse');
   EXCEPTION WHEN OTHERS THEN
     ok(SQLCODE = -20874, '7a. rechazo exige comentario (-20874)');
@@ -221,6 +248,13 @@ BEGIN
   ok(v_est = 1, '7c. reenvio desde RECHAZADO vuelve a PENDIENTE (1)');
 
   -- 8. Autorizar deduccion y prohibir retiro por estudiante.
+  BEGIN
+    PKG_ADMINISTRADOR.autorizar_deduccion('SA01', v_sol, v_mi, NULL, NULL, v_ded);
+    ok(FALSE, '8 previo. estudiante con monto de inscripcion debe rechazarse');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20876, '8 previo. estudiante requiere monto de reinscripcion (-20876)');
+  END;
+
   PKG_ADMINISTRADOR.autorizar_deduccion('SA01', v_sol, NULL, v_mr, NULL, v_ded);
   SELECT estatus_deduccion, monto_final, id_administrador
     INTO v_est, v_final, v_admin_ded
@@ -247,7 +281,37 @@ BEGIN
 
   -- 10. Reautorizar, actualizar monto oficial y aplicar (recalculo e inmutabilidad).
   PKG_ADMINISTRADOR.autorizar_deduccion('SA01', v_sol, NULL, v_mr, 'Reautorizada', v_ded);
+  FOR r IN (SELECT 500.004 monto FROM dual UNION ALL SELECT 100000000 FROM dual) LOOP
+    BEGIN
+      PKG_ADMINISTRADOR.actualizar_monto_oficial('SA01', v_conv, 2, r.monto);
+      ok(FALSE, '10 previo. monto oficial fuera de escala o rango debe rechazarse');
+    EXCEPTION WHEN OTHERS THEN
+      ok(SQLCODE = -20886, '10 previo. valida escala y rango del monto oficial (-20886)');
+    END;
+  END LOOP;
+
+  SAVEPOINT sp_prueba_aplicar_propia;
+  PKG_ADMINISTRADOR.actualizar_monto_oficial('SA01', v_conv, 2, v_monto_pago + 1);
+  BEGIN
+    PKG_ESTUDIANTE.aplicar_deduccion_propia('T9999999', v_sol);
+    ok(FALSE, '10 propia. descuento vigente mayor al pago debe rechazarse');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20872, '10 propia. valida el tope con el descuento vigente (-20872)');
+  END;
+  SELECT id_estatus_solicitud INTO v_est FROM Solicitudes WHERE id_solicitud = v_sol;
+  ok(v_est = 2, '10 propia. el descuento invalido conserva la solicitud autorizada');
+  ROLLBACK TO sp_prueba_aplicar_propia;
+
   PKG_ADMINISTRADOR.actualizar_monto_oficial('SA01', v_conv, 2, v_monto_nuevo);
+  SAVEPOINT sp_prueba_aplicar_propia;
+  PKG_ESTUDIANTE.aplicar_deduccion_propia('T9999999', v_sol);
+  SELECT estatus_deduccion, monto_deduccion, monto_final
+    INTO v_est, v_monto_orig, v_final
+    FROM Deducciones_autorizadas WHERE id_deduccion_autorizada = v_ded;
+  ok(v_est = 5 AND v_monto_orig = v_monto_nuevo AND v_final = v_monto_pago - v_monto_nuevo,
+    '10 propia. aplica con el saldo recalculado');
+  ROLLBACK TO sp_prueba_aplicar_propia;
+
   PKG_ADMINISTRADOR.aplicar_deduccion('SA02', v_ded);
   SELECT estatus_deduccion, monto_deduccion, monto_final, id_administrador
     INTO v_est, v_monto_orig, v_final, v_admin_ded
@@ -276,7 +340,15 @@ BEGIN
     ok(SQLCODE = -20071, '11b. Historial_Deducciones bloquea DELETE (-20071)');
   END;
 
-  -- 12. Convocatorias: fechas invalidas y traslape con convocatoria abierta.
+  BEGIN
+    UPDATE Historial_Montos_Convocatoria SET monto_nuevo = monto_anterior
+      WHERE id_convocatoria = v_conv AND id_tipo_solicitud = 2;
+    ok(FALSE, '11c. UPDATE en Historial_Montos_Convocatoria debe fallar');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20076, '11c. Historial_Montos_Convocatoria bloquea UPDATE (-20076)');
+  END;
+
+  -- 12. Convocatorias: orden, rango academico y traslape.
   BEGIN
     PKG_ADMINISTRADOR.crear_convocatoria('SA01', 1, 2099,
       TRUNC(SYSDATE) + 10, TRUNC(SYSDATE) + 5, TRUNC(SYSDATE) + 20, TRUNC(SYSDATE) + 30, 500, 650, v_conv_tmp);
@@ -286,11 +358,25 @@ BEGIN
   END;
   BEGIN
     PKG_ADMINISTRADOR.crear_convocatoria('SA01', 1, 2099,
-      TRUNC(SYSDATE), TRUNC(SYSDATE) + 10, TRUNC(SYSDATE) + 20, TRUNC(SYSDATE) + 30, 500, 650, v_conv_tmp);
-    ok(FALSE, '12b. convocatoria traslapada debe fallar');
+      DATE '2099-01-01', DATE '2099-01-10', DATE '2099-01-20', DATE '2099-01-30', 500, 650, v_conv_tmp);
+    ok(FALSE, '12b. fechas fuera del periodo deben rechazarse');
   EXCEPTION WHEN OTHERS THEN
-    ok(SQLCODE = -20917, '12b. rechaza convocatoria con intervalo traslapado (-20917)');
+    ok(SQLCODE = -20911, '12b. rechaza fechas fuera del periodo (-20911)');
   END;
+
+  -- Simula una convocatoria historica cargada directamente con otra clave academica.
+  SAVEPOINT sp_prueba_traslape;
+  INSERT INTO Convocatorias(fecha_inicio_solicitudes,fecha_fin_solicitudes,
+    fecha_limite_autorizacion,fecha_limite_aplicacion,id_periodo,anio)
+  VALUES (DATE '2099-07-25', DATE '2099-08-02', DATE '2099-08-04', DATE '2099-08-06', 2, 2099);
+  BEGIN
+    PKG_ADMINISTRADOR.crear_convocatoria('SA01', 1, 2099,
+      DATE '2099-08-01', DATE '2099-08-10', DATE '2099-08-20', DATE '2099-08-30', 500, 650, v_conv_tmp);
+    ok(FALSE, '12c. convocatoria traslapada debe rechazarse');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20917, '12c. rechaza convocatoria con intervalo traslapado (-20917)');
+  END;
+  ROLLBACK TO sp_prueba_traslape;
 
   -- 13. Eliminar convocatoria solo sin solicitudes; el historial no bloquea.
   BEGIN
@@ -301,7 +387,7 @@ BEGIN
   END;
 
   PKG_ADMINISTRADOR.crear_convocatoria('SA01', 1, 2199,
-    DATE '2199-01-01', DATE '2199-01-10', DATE '2199-01-20', DATE '2199-01-30',
+    DATE '2199-08-01', DATE '2199-08-10', DATE '2199-08-20', DATE '2199-08-30',
     500, 650, v_conv_tmp);
   PKG_ADMINISTRADOR.eliminar_convocatoria('SA01', v_conv_tmp);
   SELECT COUNT(*) INTO v_n FROM Convocatorias WHERE id_convocatoria = v_conv_tmp;
@@ -310,17 +396,61 @@ BEGIN
   PKG_ADMINISTRADOR.crear_convocatoria('SA01', 2, 2199,
     DATE '2199-02-01', DATE '2199-02-10', DATE '2199-02-20', DATE '2199-03-01',
     500, 650, v_conv_tmp);
+  BEGIN
+    PKG_ADMINISTRADOR.actualizar_fechas_convocatoria('SA01', v_conv_tmp,
+      NULL, DATE '2199-02-10', DATE '2199-02-20', DATE '2199-03-01');
+    ok(FALSE, '13c. actualizar_fechas_convocatoria debe rechazar fecha NULL');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20883, '13c. actualizar_fechas_convocatoria rechaza fecha NULL (-20883)');
+  END;
+
+  DECLARE
+    v_fechas_mod NUMBER;
+    v_trab_mod NUMBER;
+    v_hom_mod NUMBER;
+  BEGIN
+    BEGIN
+      PKG_ADMINISTRADOR.actualizar_convocatoria('SA01', v_conv_tmp,
+        NULL, DATE '2199-02-10', DATE '2199-02-20', DATE '2199-03-01',
+        500, 650, v_fechas_mod, v_trab_mod, v_hom_mod);
+      ok(FALSE, '13c. actualizar_convocatoria debe rechazar fecha NULL');
+    EXCEPTION WHEN OTHERS THEN
+      ok(SQLCODE = -20883, '13c. actualizar_convocatoria rechaza fecha NULL (-20883)');
+    END;
+    BEGIN
+      PKG_ADMINISTRADOR.actualizar_convocatoria('SA01', v_conv_tmp,
+        DATE '2199-02-01', DATE '2199-02-10', DATE '2199-02-20', DATE '2199-03-01',
+        500, NULL, v_fechas_mod, v_trab_mod, v_hom_mod);
+      ok(FALSE, '13c. actualizar_convocatoria debe rechazar monto NULL');
+    EXCEPTION WHEN OTHERS THEN
+      ok(SQLCODE = -20886, '13c. actualizar_convocatoria rechaza monto NULL (-20886)');
+    END;
+  END;
+
+  PKG_ADMINISTRADOR.actualizar_monto_oficial('SA01', v_conv_tmp, 2, v_monto_nuevo);
   PKG_ADMINISTRADOR.actualizar_fechas_convocatoria('SA01', v_conv_tmp,
     DATE '2199-02-02', DATE '2199-02-11', DATE '2199-02-21', DATE '2199-03-02');
   PKG_ADMINISTRADOR.eliminar_convocatoria('SA01', v_conv_tmp);
   SELECT COUNT(*) INTO v_n FROM Convocatorias WHERE id_convocatoria = v_conv_tmp;
   SELECT COUNT(*) INTO v_n2 FROM Historial_Convocatorias WHERE id_convocatoria = v_conv_tmp;
-  ok(v_n = 0 AND v_n2 = 0, '13c. elimina convocatoria sin solicitudes y su historial');
+  SELECT COUNT(*) INTO v_hist FROM Historial_Montos_Convocatoria WHERE id_convocatoria = v_conv_tmp;
+  ok(v_n = 0 AND v_n2 = 0 AND v_hist = 0, '13c. elimina convocatoria sin solicitudes y sus historiales');
 
   -- 13. Aspirante con doble periodo desambiguado a convocatoria abierta.
   PKG_ASPIRANTE.validar_aspirante('F2026A001', 'MOPA080512MDFRNN01', v_ficha, v_per, v_anio);
   ok(v_ficha = 'F2026A001' AND v_per = 2 AND v_anio = 2026,
     '14. validar_aspirante resuelve periodo abierto (2/2026)');
+
+  INSERT INTO Aspirantes(ficha, periodo, anio, nombre, primer_apellido, curp, correo)
+  VALUES('T14BASPIRANTE', v_per, v_anio, 'Prueba', 'Reglas', 'RONA080512MDFGVR01', 'prueba14b@gmail.com');
+
+  PKG_FORMULARIO.crear_solicitud(NULL, 'T14BASPIRANTE', v_per, v_anio, v_conv, 1, 1, v_json_f1, v_sol_aspirante);
+  BEGIN
+    PKG_ADMINISTRADOR.autorizar_deduccion('SA01', v_sol_aspirante, NULL, v_mr, NULL, v_ded);
+    ok(FALSE, '14b. aspirante con monto de reinscripcion debe rechazarse');
+  EXCEPTION WHEN OTHERS THEN
+    ok(SQLCODE = -20876, '14b. aspirante requiere monto de inscripcion (-20876)');
+  END;
 
   ROLLBACK;
   SELECT COUNT(*) INTO v_n FROM Estudiantes WHERE numero_control = 'T9999999';
