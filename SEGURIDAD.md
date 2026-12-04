@@ -355,6 +355,7 @@ Las pruebas `*IntegrationTest` existentes siguen requiriendo Oracle levantado y 
 
 ## Documentación relacionada
 
+- [Revisión de seguridad e integridad](REVISION-SEGURIDAD.md)
 - [Arquitectura técnica](ARQUITECTURA.md)
 - [Base de datos](BASE_DE_DATOS.md)
 - [Notificaciones por correo](NOTIFICACIONES.md)

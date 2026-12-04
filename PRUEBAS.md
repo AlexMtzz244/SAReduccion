@@ -69,17 +69,18 @@ mvn -o test "-Dtest=AuthControllerLoggingTest,AuthenticationServiceTest,CorreoOt
 ```
 
 Comprueban que la indisponibilidad de autenticación produzca un único `ERROR`
-con traza y respuesta genérica; que un fallo OTP produzca un único `WARN` en el
-controlador sin registrar correo ni detalles SMTP; que la persistencia de
-auditoría siga siendo no bloqueante; y que un fallo SMTP esperado de
-notificaciones produzca un `WARN`, mientras que fallos de Oracle o inesperados
-en tareas asíncronas produzcan un único `ERROR` con traza.
+y una respuesta genérica, y que un fallo OTP produzca un único `WARN` en el
+controlador sin registrar correo ni detalles SMTP. También verifican que la
+auditoría no bloquee el flujo, neutralice caracteres de control y registre la
+clase del fallo de Oracle. Un fallo SMTP esperado de notificaciones produce un
+`WARN`. Los fallos inesperados en tareas asíncronas producen un único `ERROR`.
+El formato de consola y archivo registra solo la clase de la excepción.
 
-### B. Sintaxis JS y pruebas JSDOM de ambos módulos (145 verificaciones)
+### B. Sintaxis JS y pruebas JSDOM de ambos módulos (151 verificaciones)
 Requieren **Node.js 16 o superior** y simulan las respuestas del backend sin necesitar Oracle, Docker ni navegador.
 - [`modulo-solicitante/pruebas/formulario.test.js`](modulo-solicitante/pruebas/formulario.test.js) (64 verificaciones): preguntas `ABIERTA`, `OPCION_UNICA` y `MIXTA`, validaciones en vivo, envío con token CSRF, manejo de errores (`400`, `401`, `403`, `409`, `500`), solicitud existente, flujo de reenvío (precarga, cambio de tipo, estados no permitidos), aspirantes, aislamiento de roles y XSS.
 - [`modulo-solicitante/pruebas/panel-solicitante.test.js`](modulo-solicitante/pruebas/panel-solicitante.test.js) (23 verificaciones): validación de login alumno/aspirante, flujo OTP de aspirante (`202` + reenvío `429` + confirmación), perfil sin CURP, convocatorias, retiro con CSRF, acciones por estado, XSS y aislamiento de roles.
-- [`modulo-administrativo/pruebas/panel-admin.test.js`](modulo-administrativo/pruebas/panel-admin.test.js) (58 verificaciones): bandeja, filtros (incluido `Retiradas`), ordenamiento, modal de respuestas (numeración, resumen de respondidas y filtro `Sin respuesta`), campo único de comentario, decisión directa con CSRF, rechazo obligatorio, vista previa de estados ya registrados, escape HTML, bloqueo de dobles clics, conservación del texto ante error, límite de 500 bytes UTF-8 en Oracle, aplicación con comentario opcional, ausencia de un segundo envío manual, menú de cuenta, eliminación protegida de convocatorias, formato de fechas `dd/mm/aaaa`, `<dialog>` de convocatorias, alta con validaciones, historial comparativo y XSS.
+- [`modulo-administrativo/pruebas/panel-admin.test.js`](modulo-administrativo/pruebas/panel-admin.test.js) (64 verificaciones): bandeja, filtros (incluido `Retiradas`), ordenamiento, modal de respuestas (numeración, resumen de respondidas y filtro `Sin respuesta`), campo único de comentario, reinicio del contador al cambiar de solicitud, decisión directa con CSRF, rechazo obligatorio, vista previa de estados ya registrados, escape HTML, bloqueo de dobles clics, conservación del texto ante error, límite de 500 bytes UTF-8 en Oracle, aplicación con comentario opcional, ausencia de un segundo envío manual, menú de cuenta, eliminación protegida de convocatorias, formato de fechas `dd/mm/aaaa`, `<dialog>` de convocatorias, alta con validación de montos y restauración del botón Guardar, historial comparativo con filtro de fechas y XSS.
 
 **Resultado de esta actualización (1 de diciembre de 2026):** `npm test`
 completó las tres suites: formulario 64/64, login y panel solicitante 23/23,
@@ -231,7 +232,20 @@ curl.exe -s -I http://localhost:8081/administrativo/convocatorias-admin.html
 
 ---
 
-## 6. Resultados de verificación registrados (25 de noviembre de 2026)
+## 6. Resultados de verificación registrados
+
+### 4 de diciembre de 2026 (base de desarrollo recreada)
+
+| Suite | Resultado |
+| --- | --- |
+| Java unitarias (`!*IntegrationTest`) | 142/142 |
+| Java integración Oracle XE | 18 casos, 17 correctos y 1 omitido por diseño. `EstudianteRepositoryIntegrationTest` requiere `SAR_JDBC_TEST_NUMERO_CONTROL`. |
+| Sintaxis JS + JSDOM | 151/151 (formulario 64, solicitante 23, administración 64) |
+| PL/SQL `PKG_SEGURIDAD` | 9/9 |
+| PL/SQL reglas de negocio | 40/40 |
+| E2E | 22/22 |
+
+### 25 de noviembre de 2026
 
 | Suite / Verificación | Resultado | Detalle observado |
 | --- | --- | --- |
