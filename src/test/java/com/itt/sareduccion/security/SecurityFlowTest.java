@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,6 +32,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,6 +45,7 @@ import com.itt.sareduccion.auth.AuthRole;
 import com.itt.sareduccion.auth.AuthenticatedPrincipal;
 import com.itt.sareduccion.auth.AuthenticationService;
 import com.itt.sareduccion.auth.LoginAttemptLimiter;
+import com.itt.sareduccion.auth.RequestRateLimiter;
 import com.itt.sareduccion.auth.OracleCredentialValidator.AuthenticationRejectedException;
 import com.itt.sareduccion.auth.SessionAttributes;
 import com.itt.sareduccion.auth.SessionPrincipal;
@@ -74,6 +77,11 @@ class SecurityFlowTest {
     }
 
     private MockMvc construir(boolean captchaActivo, boolean otpActivo) {
+        return construir(captchaActivo, otpActivo, new RequestRateLimiter(100, 100), new RequestRateLimiter(100, 100));
+    }
+
+    private MockMvc construir(boolean captchaActivo, boolean otpActivo, RequestRateLimiter limiteLogin,
+            RequestRateLimiter limiteCaptcha) {
         authenticationService = mock(AuthenticationService.class);
         auditService = mock(SecurityAuditService.class);
         // Un solo stub por metodo: las credenciales conocidas entran y el resto se rechaza.
@@ -108,7 +116,8 @@ class SecurityFlowTest {
                 "/administrativo/login.html");
         return MockMvcBuilders.standaloneSetup(controller, new ProbeController(), new AnnotatedProbeController())
                 .addInterceptors(config.authorizationInterceptor(config.roleRules()))
-                .addFilters(new CorrelationIdFilter(), new SecurityHeadersFilter(31536000))
+                .addFilters(new CorrelationIdFilter(), new SecurityHeadersFilter(31536000),
+                        new LoginRateLimitFilter(auditService, true, limiteLogin, limiteCaptcha))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -350,6 +359,59 @@ class SecurityFlowTest {
                 .andExpect(status().isTooManyRequests());
     }
 
+    // ------------------------------------------------- Limite de frecuencia
+
+    @Test
+    void limiteDeFrecuenciaFrenaRafagasDeLoginAntesDeValidarCredenciales() throws Exception {
+        long[] reloj = {0L};
+        mockMvc = construir(false, false, new RequestRateLimiter(2, 2, () -> reloj[0]),
+                new RequestRateLimiter(100, 100));
+        for (int intento = 0; intento < 2; intento++) {
+            MockHttpSession session = new MockHttpSession();
+            mockMvc.perform(login(session, "SA01", "correcta", "").with(desdeIp("10.0.0.90")))
+                    .andExpect(status().isOk());
+        }
+        // Incluso con credenciales correctas: el limite cuenta peticiones, no fallos.
+        MockHttpSession session = new MockHttpSession();
+        mockMvc.perform(login(session, "SA01", "correcta", "").with(desdeIp("10.0.0.90")))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "30"))
+                .andExpect(jsonPath("$.error").value("TOO_MANY_ATTEMPTS"))
+                .andExpect(jsonPath("$.retryAfterSeconds").value(30));
+        // La barra final no evade el limite.
+        mockMvc.perform(post("/api/auth/login/").session(session).header(CSRF_HEADER,
+                SessionAttributes.csrfToken(session)).with(desdeIp("10.0.0.90")))
+                .andExpect(status().isTooManyRequests());
+        assertNull(SessionAttributes.principal(session));
+        verify(authenticationService, times(2)).authenticate(anyString(), anyString());
+        // Se audita una sola vez por racha.
+        verify(auditService).registrar(eq(SecurityEvent.INTENTO_BLOQUEADO), any(), any(), eq("10.0.0.90"),
+                eq("Limite de frecuencia (login)"));
+
+        // Otra IP no se ve afectada; /me tampoco se limita.
+        MockHttpSession otra = new MockHttpSession();
+        mockMvc.perform(login(otra, "SA01", "correcta", "").with(desdeIp("10.0.0.91")))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/auth/me").with(desdeIp("10.0.0.90"))).andExpect(status().isUnauthorized());
+
+        reloj[0] = 30_000L;
+        MockHttpSession despues = new MockHttpSession();
+        mockMvc.perform(login(despues, "SA01", "correcta", "").with(desdeIp("10.0.0.90")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void limiteDeFrecuenciaDelCaptchaEsIndependienteDelLogin() throws Exception {
+        mockMvc = construir(true, false, new RequestRateLimiter(100, 100), new RequestRateLimiter(1, 1));
+        MockHttpSession session = new MockHttpSession();
+        String respuesta = resolverCaptcha(session);
+        mockMvc.perform(get("/api/auth/captcha").session(session))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "60"));
+        // El captcha ya emitido sigue sirviendo para iniciar sesion.
+        mockMvc.perform(login(session, "SA01", "correcta", respuesta)).andExpect(status().isOk());
+    }
+
     // ------------------------------------------------------- Aspirante y OTP
 
     @Test
@@ -422,6 +484,13 @@ class SecurityFlowTest {
     }
 
     /** Pide un captcha de imagen y devuelve la respuesta esperada guardada en la sesion. */
+    private static RequestPostProcessor desdeIp(String ip) {
+        return request -> {
+            request.setRemoteAddr(ip);
+            return request;
+        };
+    }
+
     private String resolverCaptcha(MockHttpSession session) throws Exception {
         mockMvc.perform(get("/api/auth/captcha").session(session))
                 .andExpect(status().isOk())

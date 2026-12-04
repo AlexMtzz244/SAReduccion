@@ -199,11 +199,20 @@ Ofrece una imagen y, con «Usar pregunta accesible», una operación redactada e
 | `POST /api/auth/login/aspirante/otp/reenviar` | Envía un código nuevo (una vez por minuto). |
 | `POST /api/auth/logout` | Invalida la sesión y expira la cookie. |
 
-Orden de controles en cada inicio de sesión: CSRF, bloqueo temporal, captcha y, solo entonces, credenciales. Al autenticar se cambia el identificador de sesión (protección contra fijación de sesión).
+Orden de controles en cada inicio de sesión: límite de frecuencia por IP, CSRF, bloqueo temporal, captcha y, solo entonces, credenciales. Al autenticar se cambia el identificador de sesión (protección contra fijación de sesión).
 
 **Sesión.** `HttpSession` con cookie `HttpOnly`, `SameSite=Lax` y `Secure` cuando `SESSION_COOKIE_SECURE=true`. Expira por inactividad (`SAR_SESSION_TIMEOUT`, 30 minutos por omisión). No hay JWT ni otro sistema de tokens.
 
 **Intentos repetidos.** 5 fallos por usuario (perfil + identificador) o 20 por IP en 15 minutos producen un bloqueo temporal que se libera solo. Se configura con `sar.auth.max-attempts`, `sar.auth.max-attempts-per-origin` y `sar.auth.attempt-window-seconds`. El contador vive en memoria: se reinicia con el backend y no se comparte entre réplicas.
+
+**Límite de frecuencia (rate limiting).** `LoginRateLimitFilter` limita por IP, con el algoritmo *token bucket* (`RequestRateLimiter`), todas las peticiones a los endpoints de autenticación, exitosas o no, antes de que lleguen al controller. Así se protege a Oracle (cada intento de login abre una validación de credenciales) y al generador de captcha frente a ráfagas automatizadas. Complementa a los intentos repetidos, que solo cuentan fallos.
+
+| Grupo | Endpoints | Ráfaga | Ritmo sostenido |
+| --- | --- | --- | --- |
+| `login` | `POST /api/auth/login`, `/login/aspirante`, `/login/aspirante/otp`, `/login/aspirante/otp/reenviar` | 20 | 20 por minuto (1 cada 3 s) |
+| `captcha` | `GET /api/auth/captcha` | 30 | 30 por minuto |
+
+`/api/auth/me` y `/api/auth/logout` no se limitan. Criterio de los valores: una persona hace 1-3 peticiones de login por acceso, así que nunca alcanza el límite; la ráfaga de 20 permite que un grupo (por ejemplo, un laboratorio detrás de una misma IP con NAT) entre a la vez, y el ritmo de 1 cada 3 s vuelve inviable un ataque automatizado. El captcha tiene más margen porque la persona puede pedir una imagen nueva. Al rebasar el límite se responde `429 TOO_MANY_ATTEMPTS` con `Retry-After`, y se audita un `INTENTO_BLOQUEADO` por racha (no uno por petición rechazada). En IPv6 se agrupa por prefijo `/64`. Se configura con `sar.auth.rate-limit.*` y se puede desactivar con `SAR_RATE_LIMIT_ENABLED=false`; como el resto de contadores, vive en memoria.
 
 ### Código temporal de aspirantes (OTP)
 
@@ -312,8 +321,8 @@ docker run --rm -v "${PWD}:/app" -w /app maven:3.8.8-eclipse-temurin-8 mvn -B te
 
 | Clase | Cubre |
 | --- | --- |
-| `SecurityFlowTest` | CSRF en login y en operaciones de negocio, captcha (incorrecto, un solo uso, accesible), fijación de sesión, logout, sesión expirada, autorización por rol y por anotación, bloqueo por usuario y por IP, OTP de aspirantes, cabeceras y correlación. |
-| `SecurityUnitTest` | Limitador de intentos, captcha, enmascarado de logs, reglas de rol y OTP. |
+| `SecurityFlowTest` | CSRF en login y en operaciones de negocio, captcha (incorrecto, un solo uso, accesible), fijación de sesión, logout, sesión expirada, autorización por rol y por anotación, bloqueo por usuario y por IP, límite de frecuencia de login y captcha, OTP de aspirantes, cabeceras y correlación. |
+| `SecurityUnitTest` | Limitador de intentos, limitador de frecuencia, clave de IP, captcha, enmascarado de logs, reglas de rol y OTP. |
 
 Las pruebas `*IntegrationTest` existentes siguen requiriendo Oracle levantado y sus variables de entorno.
 

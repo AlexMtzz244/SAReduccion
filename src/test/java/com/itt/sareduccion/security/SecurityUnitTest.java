@@ -17,6 +17,7 @@ import org.springframework.mock.web.MockHttpSession;
 import com.itt.sareduccion.auth.ApplicantPrincipal;
 import com.itt.sareduccion.auth.AuthRole;
 import com.itt.sareduccion.auth.LoginAttemptLimiter;
+import com.itt.sareduccion.auth.RequestRateLimiter;
 import com.itt.sareduccion.security.logging.SensitiveDataMasker;
 
 /** Pruebas unitarias de las piezas comunes de seguridad. No requieren Spring ni Oracle. */
@@ -59,6 +60,49 @@ class SecurityUnitTest {
         limiter.recordFailure(usuario);
         limiter.reset(usuario);
         assertEquals(0, limiter.retryAfterSeconds(usuario));
+    }
+
+    @Test
+    void limitadorDeFrecuenciaAdmiteRafagaYLuegoElRitmoSostenido() {
+        long[] reloj = {0L};
+        // Rafaga de 3 y 6 fichas por minuto (una cada 10 s).
+        RequestRateLimiter limiter = new RequestRateLimiter(3, 6, () -> reloj[0]);
+
+        for (int i = 0; i < 3; i++) {
+            assertTrue(limiter.tryConsume("10.0.0.5").isAllowed(), "la rafaga inicial se admite");
+        }
+        RequestRateLimiter.Decision rechazo = limiter.tryConsume("10.0.0.5");
+        assertFalse(rechazo.isAllowed());
+        assertTrue(rechazo.isFirstRejection());
+        assertEquals(10, rechazo.getRetryAfterSeconds());
+        // Otra IP tiene su propia cubeta.
+        assertTrue(limiter.tryConsume("10.0.0.6").isAllowed());
+
+        reloj[0] = 4_000L;
+        RequestRateLimiter.Decision otroRechazo = limiter.tryConsume("10.0.0.5");
+        assertFalse(otroRechazo.isAllowed());
+        assertFalse(otroRechazo.isFirstRejection(), "solo el primer rechazo de la racha se marca");
+        assertEquals(6, otroRechazo.getRetryAfterSeconds());
+
+        reloj[0] = 10_000L;
+        assertTrue(limiter.tryConsume("10.0.0.5").isAllowed(), "se recupera una ficha cada 10 s");
+        assertFalse(limiter.tryConsume("10.0.0.5").isAllowed());
+
+        // Tras un minuto sin peticiones la cubeta vuelve a estar llena (sin exceder la capacidad).
+        reloj[0] = 120_000L;
+        assertEquals(3.0, limiter.availableTokens("10.0.0.5"), 0.0001);
+        assertThrows(IllegalArgumentException.class, () -> new RequestRateLimiter(0, 10));
+    }
+
+    @Test
+    void claveDeClienteAgrupaIpv6PorPrefijo64() {
+        assertEquals("10.0.0.5", IpAddresses.clientKey("10.0.0.5"));
+        assertEquals("unknown", IpAddresses.clientKey(null));
+        assertEquals("2001:db8:aa:1::/64", IpAddresses.clientKey("2001:db8:aa:1:0:0:0:1"));
+        assertEquals(IpAddresses.clientKey("2001:db8:aa:1::1"), IpAddresses.clientKey("2001:db8:aa:1:ffff::9"));
+        assertFalse(IpAddresses.clientKey("2001:db8:aa:1::1").equals(IpAddresses.clientKey("2001:db8:aa:2::1")));
+        assertEquals("192.0.2.7", IpAddresses.clientKey("::ffff:192.0.2.7"));
+        assertNull(IpAddresses.parseLiteral("servidor.example.com"), "nunca se resuelven nombres por DNS");
     }
 
     // --------------------------------------------------------------- Captcha
