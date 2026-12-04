@@ -31,12 +31,6 @@ const Fecha = {
     if (!d) return '—';
     return d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' });
   },
-  // Bloque: Método/función larga - ejecuta una operación específica del módulo.
-  larga(valor) {
-    const d = this.parse(valor);
-    if (!d) return '—';
-    return d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
-  },
   // Bloque: Método/función conHora - ejecuta una operación específica del módulo.
   conHora(valor) {
     const d = this.parse(valor);
@@ -224,7 +218,7 @@ const HistorialConvocatorias = {
         <div class="hc-fecha-card">
           <div class="hc-fecha-paso">Paso ${i + 1}</div>
           <div class="hc-fecha-nombre">${f.nombre}</div>
-          <div class="hc-fecha-valor">${Fecha.larga(vigentes[f.clave])}</div>
+          <div class="hc-fecha-valor">${Fecha.corta(vigentes[f.clave])}</div>
           ${veces ? `<span class="hc-fecha-cambios" title="Veces modificada"><i class="fa-solid fa-pen"></i> ${veces}</span>` : ''}
         </div>`;
     }).join('');
@@ -277,7 +271,14 @@ const HistorialConvocatorias = {
       return;
     }
     if (!filas.length) {
-      tbody.innerHTML = filas.map((r) => {
+      tbody.innerHTML = `
+        <tr><td colspan="5" class="hc-vacio">
+          <i class="fa-solid fa-filter"></i> Ningún registro coincide con los filtros.
+        </td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filas.map((r) => {
       const idHistorial = Number(r.idHistorialConvocatoria);
       const idSeguro = Number.isSafeInteger(idHistorial) ? idHistorial : this.escapar(r.idHistorialConvocatoria);
       const chips = this.camposModificados(r).map((f) => {
@@ -293,27 +294,6 @@ const HistorialConvocatorias = {
           <td class="text-center">
             <button type="button" class="btn-blue-itt"
                     title="Ver detalle" data-historial-id="${idSeguro}">
-              <i class="fa-solid fa-eye"></i>
-            </button>
-          </td>
-        </tr>`;
-    }).join('');
-    }
-
-    tbody.innerHTML = filas.map((r) => {
-      const chips = this.camposModificados(r).map((f) => {
-        const dif = Fecha.difDias(r[f.anterior], r[f.nuevo]);
-        return `<span class="hc-chip">${f.nombre}<span class="hc-chip-dif">${dif > 0 ? '+' : ''}${dif} d</span></span>`;
-      }).join('');
-      return `
-        <tr>
-          <td>${r.idHistorialConvocatoria}</td>
-          <td>${Fecha.conHora(r.fechaRegistro)}</td>
-          <td>${r.administradorNombre ? `${this.escapar(r.administradorNombre)}<span class="hc-admin-id">${this.escapar(r.idAdministrador)}</span>` : this.escapar(r.idAdministrador)}</td>
-          <td><div class="hc-chips">${chips || '<em style="color:#999;">Sin diferencias</em>'}</div></td>
-          <td class="text-center">
-            <button type="button" class="btn-blue-itt"
-                    title="Ver detalle" onclick="HistorialConvocatorias.verDetalle(${r.idHistorialConvocatoria})">
               <i class="fa-solid fa-eye"></i>
             </button>
           </td>

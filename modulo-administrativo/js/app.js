@@ -962,6 +962,7 @@ const PanelAdmin = {
   renderDetalle(solicitud) {
     this._solicitudActual = solicitud;
     document.getElementById('comentario-correccion').value = '';
+    document.getElementById('comentario-contador').textContent = '0 / 500';
     const campo = document.getElementById('comentario-correccion');
     campo.required = false;
     campo.setCustomValidity('');

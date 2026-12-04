@@ -536,13 +536,30 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   doc.getElementById('fechaFin').value = '15/08/2027';
   doc.getElementById('montoInterno').value = '500.123';
   doc.getElementById('formConvocatoria').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
-  ok(txt(doc.getElementById('alertaValidacion')).includes('máximo dos decimales'), 'rechaza montos con mas de 2 decimales');
+  const postsAlta = () => reqs.filter((r) => r.metodo === 'POST' && r.url === '/api/admin/convocatorias');
+  ok(txt(doc.getElementById('alertaValidacion')).includes('tener como máximo dos decimales')
+    && postsAlta().length === 0, 'rechaza montos con mas de 2 decimales sin POST');
 
-  doc.getElementById('montoInterno').value = '500.50';
+  const montoInterno = doc.getElementById('montoInterno');
+  montoInterno.value = '100000000';
+  montoInterno.dispatchEvent(new w.Event('input', { bubbles: true }));
+  doc.getElementById('formConvocatoria').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  ok(montoInterno.value === '100000000'
+    && txt(doc.getElementById('alertaValidacion')).includes('menor a 100,000,000')
+    && postsAlta().length === 0, 'rechaza el monto fuera de rango sin recortarlo ni enviar POST');
+
+  montoInterno.value = '10000';
+  montoInterno.dispatchEvent(new w.Event('input', { bubbles: true }));
+  doc.getElementById('montoHomologado').value = '99999999.99';
+  doc.getElementById('montoHomologado').dispatchEvent(new w.Event('input', { bubbles: true }));
   doc.getElementById('formConvocatoria').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   await espera(() => txt(doc.getElementById('alertaValidacion')).includes('900010'));
   const postConv = reqs.find((r) => r.metodo === 'POST' && r.url === '/api/admin/convocatorias');
-  ok(postConv && postConv.cuerpo.montoTrabajador === 500.5 && postConv.headers['X-CSRF-TOKEN'] === 'tok-adm-1', 'alta de convocatoria envia POST con CSRF');
+  ok(postConv && postConv.cuerpo.montoTrabajador === 10000 && postConv.cuerpo.montoHomologado === 99999999.99
+    && postConv.headers['X-CSRF-TOKEN'] === 'tok-adm-1', 'alta envía montos completos con el mismo límite que edición y con CSRF');
+  const btnGuardar = doc.getElementById('btnGuardarConvocatoria');
+  ok(!btnGuardar.disabled && txt(btnGuardar) === 'Guardar convocatoria'
+    && !!btnGuardar.querySelector('.fa-floppy-disk'), 'restablece el botón y su ícono después de guardar');
   ok(postConv.cuerpo.fechaInicio === '2027-08-10' && postConv.cuerpo.fechaFin === '2027-08-15', 'alta convierte DD/MM/AAAA a ISO para el backend');
 
   console.log('\n[4] Historial de convocatorias y aislamiento de roles');
@@ -558,11 +575,19 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
     servidor: (m, u) => {
       if (u === '/api/admin/convocatorias') return { status: 200, body: { convocatorias: convs } };
       if (u === '/api/admin/convocatorias/900002/historial') return { status: 200, body: histData };
+      if (u === '/api/admin/convocatorias/900002/historial-montos') return { status: 200, body: [] };
       return null;
     },
   });
-  ({ doc } = t);
+  ({ doc, w } = t);
   await espera(() => doc.querySelectorAll('#tabla-historial tbody button[data-historial-id]').length === 1);
+  const filtroDesde = doc.getElementById('filtro-desde');
+  filtroDesde.value = '19/11/2026';
+  filtroDesde.dispatchEvent(new w.Event('change', { bubbles: true }));
+  ok(!doc.querySelector('#tabla-historial tbody button[data-historial-id]'), 'fecha inicial posterior excluye el cambio');
+  filtroDesde.value = '18/11/2026';
+  filtroDesde.dispatchEvent(new w.Event('change', { bubbles: true }));
+  ok(!!doc.querySelector('#tabla-historial tbody button[data-historial-id="7"]'), 'fecha inicial igual incluye el cambio');
   ok(txt(doc.querySelector('#resumen-fechas .hc-fecha-valor')) === '01/11/2026', 'historial muestra fechas vigentes como DD/MM/AAAA');
   ok(doc.getElementById('filtro-desde').placeholder === 'dd/mm/aaaa', 'filtros del historial indican formato DD/MM/AAAA');
   doc.querySelector('#tabla-historial tbody button[data-historial-id="7"]').click();

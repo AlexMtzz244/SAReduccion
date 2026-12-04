@@ -107,12 +107,14 @@
             <div class="col-md-4">
               <label class="form-label-itt" for="filtro-desde"
                 >Registrado desde</label
-              ><input type="date" id="filtro-desde" class="form-control" />
+              ><input type="text" id="filtro-desde" class="form-control" data-fecha-ddmmaaaa
+                inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" />
             </div>
             <div class="col-md-4">
               <label class="form-label-itt" for="filtro-hasta"
                 >Registrado hasta</label
-              ><input type="date" id="filtro-hasta" class="form-control" />
+              ><input type="text" id="filtro-hasta" class="form-control" data-fecha-ddmmaaaa
+                inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" />
             </div>
             <div class="col-md-4">
               <button
@@ -291,6 +293,7 @@
     <script src="/compartido/js/itt-security.js"></script>
     <script src="js/app.js"></script>
     <!-- Bloque: Bloque de script para lógica de cliente. -->
+    <script src="js/fecha-convocatoria.js"></script>
     <script src="js/historial-convocatorias.js"></script>
   </body>
 </html>

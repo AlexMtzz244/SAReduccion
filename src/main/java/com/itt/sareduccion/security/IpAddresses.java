@@ -89,7 +89,7 @@ public final class IpAddresses {
         List<Rango> rangos = new ArrayList<>();
         for (String entrada : lista.split(",")) {
             String valor = entrada.trim();
-            if (!valor.isEmpty()) {
+            if (!valor.isEmpty() && !valor.startsWith("#")) {
                 rangos.add(Rango.parse(valor));
             }
         }

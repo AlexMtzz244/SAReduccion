@@ -198,49 +198,14 @@
     return advertencia;
   }
 
-// >>> MÉTODO DE REFERENCIA QUE QUEDA ENCIMA (NO BORRAR, SOLO UBICAR) <<<
-  // function restablecerBotonGuardar(btnGuardar, deshabilitado) {
-  //   ...
-  // }
-
-  // Bloquea signos negativos/notación científica y limita a máximo 4 enteros y 2 decimales (9999.99).
-  function limpiarMontoInput(texto) {
-    const soloValidos = String(texto || '').replace(/[^0-9.]/g, '');
-    const partes = soloValidos.split('.');
-    const enteros = partes[0].slice(0, 4);
-    if (partes.length === 1) {
-      return enteros;
-    }
-    const decimales = partes.slice(1).join('').slice(0, 2);
-    return `${enteros}.${decimales}`;
+  function restablecerBotonGuardar(btnGuardar, deshabilitado) {
+    if (!btnGuardar) return;
+    btnGuardar.disabled = deshabilitado;
+    const icono = document.createElement('i');
+    icono.className = 'fa-solid fa-floppy-disk';
+    icono.setAttribute('aria-hidden', 'true');
+    btnGuardar.replaceChildren(icono, document.createTextNode(' Guardar convocatoria'));
   }
-
-  ['montoInterno', 'montoHomologado'].forEach((id) => {
-    const campo = document.getElementById(id);
-    if (!campo) return;
-
-    campo.max = '9999.99';
-
-    campo.addEventListener('keydown', (e) => {
-      if (['-', '+', 'e', 'E'].includes(e.key)) {
-        e.preventDefault();
-      }
-    });
-
-    campo.addEventListener('paste', (e) => {
-      e.preventDefault();
-      const textoPegado = (e.clipboardData || window.clipboardData)?.getData('text') || '';
-      campo.value = limpiarMontoInput(textoPegado);
-      campo.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-
-    campo.addEventListener('input', () => {
-      const limpio = limpiarMontoInput(campo.value);
-      if (limpio !== campo.value) {
-        campo.value = limpio;
-      }
-    });
-  });
 
   // Evalúa en vivo la advertencia al cambiar periodo, año o fechas.
   ['periodo', 'anio', 'fechaInicio', 'fechaFin', 'fechaAutorizacion', 'fechaAplicacion'].forEach((id) => {
@@ -351,18 +316,6 @@
       { nombre: 'Personal interno', valor: montoTrabajador, texto: montoInternoTexto },
       { nombre: 'Personal homologado', valor: montoHomologado, texto: montoHomologadoTexto },
     ];
-
-    for (const monto of montos) {
-      if (!Number.isFinite(monto.valor) ||
-          monto.valor < 0 ||
-          monto.valor >= 10000 ||
-          !/^\d{1,4}(\.\d{1,2})?$/.test(monto.texto)) {
-        mostrarAlerta(
-          `El monto de ${monto.nombre} debe estar entre $0 y $9,999.99 (máximo 4 dígitos enteros y 2 decimales).`
-        );
-        return;
-      }
-    }
 
     for (const monto of montos) {
       if (!Number.isFinite(monto.valor) ||
