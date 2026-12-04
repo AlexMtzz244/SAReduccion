@@ -18,6 +18,7 @@ import com.itt.sareduccion.auth.AuthenticationService;
 import com.itt.sareduccion.auth.LoginAttemptLimiter;
 import com.itt.sareduccion.auth.OracleCredentialValidator.AuthenticationUnavailableException;
 import com.itt.sareduccion.security.CaptchaService;
+import com.itt.sareduccion.security.IpBlockService;
 import com.itt.sareduccion.security.OtpService;
 import com.itt.sareduccion.security.OtpService.OtpUnavailableException;
 import com.itt.sareduccion.security.SecurityAuditService;
@@ -86,6 +87,7 @@ class AuthControllerLoggingTest {
 
     private AuthController controller() {
         return new AuthController(mock(AuthenticationService.class), mock(LoginAttemptLimiter.class),
-                mock(CaptchaService.class), mock(OtpService.class), mock(SecurityAuditService.class));
+                mock(CaptchaService.class), mock(OtpService.class), mock(SecurityAuditService.class),
+                mock(IpBlockService.class));
     }
 }

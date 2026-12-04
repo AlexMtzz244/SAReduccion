@@ -69,7 +69,7 @@ const HistorialConvocatorias = {
 
   // Bloque: Método/función init - ejecuta una operación específica del módulo.
   async init() {
-    if (!await AuthSession.requireRole('ADMIN', 'login.html', '/solicitante/login.html')) return;
+    if (!await AuthSession.requireRole('ADMIN', 'login.html', '/solicitante/login.html', 'alerta-historial')) return;
     AuthSession.bindLogout('login.html', 'alerta-historial');
     this.enlazarEventos();
     await this.cargarConvocatorias();

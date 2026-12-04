@@ -35,6 +35,7 @@ import com.itt.sareduccion.auth.SessionAttributes;
 import com.itt.sareduccion.auth.SessionPrincipal;
 import com.itt.sareduccion.security.AuthorizationInterceptor;
 import com.itt.sareduccion.security.CaptchaService;
+import com.itt.sareduccion.security.IpBlockService;
 import com.itt.sareduccion.security.OtpService;
 import com.itt.sareduccion.security.OtpService.OtpUnavailableException;
 import com.itt.sareduccion.security.SecurityAuditService;
@@ -44,7 +45,8 @@ import com.itt.sareduccion.security.SecurityResponses;
 /**
  * Autenticacion de los tres perfiles (estudiante, administrador y aspirante)
  * sobre {@code HttpSession}. Orden de controles en cada inicio de sesion:
- * CSRF, bloqueo temporal (usuario e IP), captcha y, solo entonces, credenciales.
+ * bloqueo por IP y limite de frecuencia (filtros), CSRF, bloqueo temporal
+ * (usuario e IP), captcha y, solo entonces, credenciales.
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -67,14 +69,17 @@ public class AuthController {
     private final CaptchaService captchaService;
     private final OtpService otpService;
     private final SecurityAuditService auditService;
+    private final IpBlockService ipBlockService;
 
     public AuthController(AuthenticationService authenticationService, LoginAttemptLimiter loginAttemptLimiter,
-            CaptchaService captchaService, OtpService otpService, SecurityAuditService auditService) {
+            CaptchaService captchaService, OtpService otpService, SecurityAuditService auditService,
+            IpBlockService ipBlockService) {
         this.authenticationService = authenticationService;
         this.loginAttemptLimiter = loginAttemptLimiter;
         this.captchaService = captchaService;
         this.otpService = otpService;
         this.auditService = auditService;
+        this.ipBlockService = ipBlockService;
     }
 
     @GetMapping("/me")
@@ -229,7 +234,7 @@ public class AuthController {
 
         OtpService.Resultado resultado = otpService.verificar(session, otpRequest == null ? null : otpRequest.getCodigo());
         if (resultado != OtpService.Resultado.CORRECTO) {
-            loginAttemptLimiter.recordFailure(originKey);
+            registrarFalloDeOrigen(originKey, ip);
             auditService.registrar(SecurityEvent.OTP_FALLIDO, null, PERFIL_ASPIRANTE, ip, resultado.name());
             boolean reiniciar = resultado != OtpService.Resultado.INCORRECTO;
             Map<String, Object> body = SecurityResponses.body(SecurityResponses.OTP_INVALID, reiniciar
@@ -263,6 +268,9 @@ public class AuthController {
     public ResponseEntity<?> logout(@RequestHeader(value = CSRF_HEADER, required = false) String csrfHeader,
             HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession(false);
+        if (session == null) {
+            return ResponseEntity.noContent().build();
+        }
         if (!SessionAttributes.validCsrf(session, csrfHeader)) {
             return csrfInvalido();
         }
@@ -333,7 +341,7 @@ public class AuthController {
     }
 
     private ResponseEntity<?> captchaInvalido(String originKey, String usuario, String perfil, String ip) {
-        loginAttemptLimiter.recordFailure(originKey);
+        registrarFalloDeOrigen(originKey, ip);
         auditService.registrar(SecurityEvent.CAPTCHA_FALLIDO, usuario, perfil, ip, null);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(SecurityResponses.body(
                 SecurityResponses.CAPTCHA_INVALID, "La verificación de seguridad no es correcta. Intente de nuevo."));
@@ -342,8 +350,18 @@ public class AuthController {
     private void registrarFallo(String userKey, String originKey, String usuario, String perfil, String ip,
             String detalle) {
         loginAttemptLimiter.recordFailure(userKey);
-        loginAttemptLimiter.recordFailure(originKey);
+        registrarFalloDeOrigen(originKey, ip);
         auditService.registrar(SecurityEvent.LOGIN_FALLIDO, usuario, perfil, ip, detalle);
+    }
+
+    /**
+     * Cuenta el fallo para la IP. Si con el se alcanza el bloqueo temporal por
+     * IP, se anota ademas una infraccion para el bloqueo escalonado.
+     */
+    private void registrarFalloDeOrigen(String originKey, String ip) {
+        if (loginAttemptLimiter.recordFailure(originKey)) {
+            ipBlockService.registrarInfraccion(ip, "intentos fallidos por IP");
+        }
     }
 
     private ResponseEntity<Map<String, Object>> credencialesInvalidas() {

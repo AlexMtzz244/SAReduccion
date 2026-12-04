@@ -48,6 +48,12 @@ class AuthenticationIntegrationTest {
         exerciseSession("SA01", password, "SA01", "ADMIN");
     }
 
+    @Test
+    void logoutWithoutSessionIsIdempotent() throws Exception {
+        mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isNoContent());
+    }
+
     private void exerciseSession(String username, String password, String identity, String role) throws Exception {
         MvcResult meBeforeLogin = mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized())

@@ -25,6 +25,7 @@ public final class SecurityResponses {
     public static final String CSRF_INVALID = "CSRF_INVALID";
     public static final String CAPTCHA_INVALID = "CAPTCHA_INVALID";
     public static final String TOO_MANY_ATTEMPTS = "TOO_MANY_ATTEMPTS";
+    public static final String IP_BLOCKED = "IP_BLOCKED";
     public static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
     public static final String OTP_INVALID = "OTP_INVALID";
     public static final String AUTH_UNAVAILABLE = "AUTH_UNAVAILABLE";
