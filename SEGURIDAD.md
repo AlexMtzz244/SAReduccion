@@ -46,6 +46,8 @@ Lo que el interceptor **no** hace: validar que un dato pertenezca a quien lo pid
 | 403 | `CSRF_INVALID` | Falta el token CSRF o no corresponde a la sesión. |
 | 403 | `ACCESS_DENIED` | La sesión no tiene el rol requerido. `redirect` apunta al panel de su rol. |
 | 429 | `TOO_MANY_ATTEMPTS` | Bloqueo temporal; cabecera `Retry-After` y campo `retryAfterSeconds`. |
+| 429 | `IP_BLOCKED` | La IP de origen está bloqueada para iniciar sesión por infracciones repetidas; `Retry-After` y `retryAfterSeconds`. |
+| 403 | `IP_BLOCKED` | La IP de origen está en la lista de denegación (`SAR_IP_DENYLIST`). |
 | 503 | `AUTH_UNAVAILABLE` | Oracle o el correo no están disponibles. |
 | 500 | `INTERNAL_ERROR` | Error no controlado; el detalle queda en el log con el mismo `correlationId`. |
 
@@ -199,7 +201,7 @@ Ofrece una imagen y, con «Usar pregunta accesible», una operación redactada e
 | `POST /api/auth/login/aspirante/otp/reenviar` | Envía un código nuevo (una vez por minuto). |
 | `POST /api/auth/logout` | Invalida la sesión y expira la cookie. |
 
-Orden de controles en cada inicio de sesión: límite de frecuencia por IP, CSRF, bloqueo temporal, captcha y, solo entonces, credenciales. Al autenticar se cambia el identificador de sesión (protección contra fijación de sesión).
+Orden de controles en cada inicio de sesión: bloqueo por IP, límite de frecuencia por IP, CSRF, bloqueo temporal, captcha y, solo entonces, credenciales. Al autenticar se cambia el identificador de sesión (protección contra fijación de sesión).
 
 **Sesión.** `HttpSession` con cookie `HttpOnly`, `SameSite=Lax` y `Secure` cuando `SESSION_COOKIE_SECURE=true`. Expira por inactividad (`SAR_SESSION_TIMEOUT`, 30 minutos por omisión). No hay JWT ni otro sistema de tokens.
 
@@ -213,6 +215,13 @@ Orden de controles en cada inicio de sesión: límite de frecuencia por IP, CSRF
 | `captcha` | `GET /api/auth/captcha` | 30 | 30 por minuto |
 
 `/api/auth/me` y `/api/auth/logout` no se limitan. Criterio de los valores: una persona hace 1-3 peticiones de login por acceso, así que nunca alcanza el límite; la ráfaga de 20 permite que un grupo (por ejemplo, un laboratorio detrás de una misma IP con NAT) entre a la vez, y el ritmo de 1 cada 3 s vuelve inviable un ataque automatizado. El captcha tiene más margen porque la persona puede pedir una imagen nueva. Al rebasar el límite se responde `429 TOO_MANY_ATTEMPTS` con `Retry-After`, y se audita un `INTENTO_BLOQUEADO` por racha (no uno por petición rechazada). En IPv6 se agrupa por prefijo `/64`. Se configura con `sar.auth.rate-limit.*` y se puede desactivar con `SAR_RATE_LIMIT_ENABLED=false`; como el resto de contadores, vive en memoria.
+
+**Bloqueo por IP.** `IpBlockService` y `IpBlockFilter` (antes del límite de frecuencia, así que una IP bloqueada no llega al controller) aplican dos mecanismos:
+
+1. *Bloqueo automático escalonado.* Cada vez que una IP provoca un bloqueo temporal se le anota una infracción: al alcanzar los 20 fallos por IP de los intentos repetidos, o al rebasar el límite de frecuencia (una por racha). Se cuenta como máximo una infracción cada 5 minutos por IP. Con 3 infracciones en 24 horas la IP queda bloqueada para iniciar sesión (`429 IP_BLOCKED`): 1 hora la primera vez y el doble en cada reincidencia (2 h, 4 h, 8 h, 16 h) hasta un máximo de 24 horas. La reincidencia se olvida tras 7 días sin bloqueos. Cada bloqueo se audita como `INTENTO_BLOQUEADO` con la duración y el motivo.
+2. *Listas estáticas* de IPs o rangos CIDR (IPv4 o IPv6) separados por coma. `SAR_IP_DENYLIST`: sin acceso a ninguna ruta de `/api/` (`403 IP_BLOCKED`, auditado como `ACCESO_DENEGADO` una vez cada 10 minutos por IP). `SAR_IP_ALLOWLIST`: nunca se bloquean automáticamente, aunque siguen sujetas al límite de frecuencia y a los bloqueos por usuario. Una entrada inválida detiene el arranque.
+
+Criterio de los valores: el bloqueo automático solo actúa ante abuso sostenido; tres infracciones espaciadas al menos 5 minutos equivalen, como mínimo, a unos 60 fallos o a tres ráfagas automatizadas en un día, algo que el uso normal no produce. Para no afectar a quien comparte la IP (laboratorios o la red del campus con NAT), el bloqueo automático solo cubre el inicio de sesión y el captcha: las sesiones ya iniciadas desde esa IP siguen funcionando. Si todo el plantel sale a Internet por una misma IP, conviene añadirla a `SAR_IP_ALLOWLIST`. No existe desbloqueo manual: el bloqueo vence solo o se libera al reiniciar el backend. Parámetros en `sar.security.ip-block.*`; se desactiva con `SAR_IP_BLOCK_ENABLED=false`. Igual que los demás contadores, el estado vive en memoria.
 
 ### Código temporal de aspirantes (OTP)
 
@@ -321,8 +330,8 @@ docker run --rm -v "${PWD}:/app" -w /app maven:3.8.8-eclipse-temurin-8 mvn -B te
 
 | Clase | Cubre |
 | --- | --- |
-| `SecurityFlowTest` | CSRF en login y en operaciones de negocio, captcha (incorrecto, un solo uso, accesible), fijación de sesión, logout, sesión expirada, autorización por rol y por anotación, bloqueo por usuario y por IP, límite de frecuencia de login y captcha, OTP de aspirantes, cabeceras y correlación. |
-| `SecurityUnitTest` | Limitador de intentos, limitador de frecuencia, clave de IP, captcha, enmascarado de logs, reglas de rol y OTP. |
+| `SecurityFlowTest` | CSRF en login y en operaciones de negocio, captcha (incorrecto, un solo uso, accesible), fijación de sesión, logout, sesión expirada, autorización por rol y por anotación, bloqueo por usuario y por IP, límite de frecuencia de login y captcha, bloqueo automático de IP y lista de denegación, OTP de aspirantes, cabeceras y correlación. |
+| `SecurityUnitTest` | Limitador de intentos, limitador de frecuencia, clave de IP, bloqueo escalonado por IP, rangos CIDR, captcha, enmascarado de logs, reglas de rol y OTP. |
 
 Las pruebas `*IntegrationTest` existentes siguen requiriendo Oracle levantado y sus variables de entorno.
 

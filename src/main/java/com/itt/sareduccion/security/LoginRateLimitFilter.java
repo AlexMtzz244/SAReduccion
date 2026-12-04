@@ -42,7 +42,8 @@ import com.itt.sareduccion.auth.RequestRateLimiter;
  * <p>Complementa a {@code LoginAttemptLimiter}: aquel cuenta fallos de
  * credenciales; este cuenta toda peticion, exitosa o no. Al rebasar el limite
  * responde {@code 429 TOO_MANY_ATTEMPTS} con {@code Retry-After}, el mismo
- * contrato que ya maneja el frontend.
+ * contrato que ya maneja el frontend. Cada racha rechazada cuenta ademas
+ * como infraccion para el bloqueo por IP ({@link IpBlockService}).
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 30)
@@ -62,22 +63,24 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     private final RequestRateLimiter loginLimiter;
     private final RequestRateLimiter captchaLimiter;
     private final SecurityAuditService auditService;
+    private final IpBlockService ipBlockService;
 
     @Autowired
-    public LoginRateLimitFilter(SecurityAuditService auditService,
+    public LoginRateLimitFilter(SecurityAuditService auditService, IpBlockService ipBlockService,
             @Value("${sar.auth.rate-limit.enabled:true}") boolean enabled,
             @Value("${sar.auth.rate-limit.login.capacity:20}") int loginCapacity,
             @Value("${sar.auth.rate-limit.login.per-minute:20}") int loginPerMinute,
             @Value("${sar.auth.rate-limit.captcha.capacity:30}") int captchaCapacity,
             @Value("${sar.auth.rate-limit.captcha.per-minute:30}") int captchaPerMinute) {
-        this(auditService, enabled, new RequestRateLimiter(loginCapacity, loginPerMinute),
+        this(auditService, ipBlockService, enabled, new RequestRateLimiter(loginCapacity, loginPerMinute),
                 new RequestRateLimiter(captchaCapacity, captchaPerMinute));
     }
 
     /** Constructor para pruebas: permite inyectar limitadores con reloj controlado. */
-    public LoginRateLimitFilter(SecurityAuditService auditService, boolean enabled,
+    public LoginRateLimitFilter(SecurityAuditService auditService, IpBlockService ipBlockService, boolean enabled,
             RequestRateLimiter loginLimiter, RequestRateLimiter captchaLimiter) {
         this.auditService = auditService;
+        this.ipBlockService = ipBlockService;
         this.enabled = enabled;
         this.loginLimiter = loginLimiter;
         this.captchaLimiter = captchaLimiter;
@@ -104,6 +107,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             // automatizada no debe inundar la bitacora de Oracle.
             auditService.registrar(SecurityEvent.INTENTO_BLOQUEADO, null, null, ip,
                     "Limite de frecuencia (" + grupo + ")");
+            // Cada racha cuenta para el bloqueo escalonado de la IP.
+            ipBlockService.registrarInfraccion(ip, "limite de frecuencia " + grupo);
         }
         escribirRechazo(response, decision.getRetryAfterSeconds());
     }
@@ -119,7 +124,7 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         response.getWriter().write(MAPPER.writeValueAsString(body));
     }
 
-    private static String grupo(HttpServletRequest request) {
+    static String grupo(HttpServletRequest request) {
         String ruta = ruta(request);
         String metodo = request.getMethod();
         if ("POST".equalsIgnoreCase(metodo) && RUTAS_LOGIN.contains(ruta)) {
