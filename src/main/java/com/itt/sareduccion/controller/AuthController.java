@@ -122,6 +122,7 @@ public class AuthController {
                 ? (username.startsWith(STUDENT_PREFIX) ? PERFIL_ESTUDIANTE : PERFIL_ADMINISTRADOR)
                 : perfilSolicitado;
         if (!PERFIL_ESTUDIANTE.equals(perfil) && !PERFIL_ADMINISTRADOR.equals(perfil)) {
+            auditService.registrar(SecurityEvent.LOGIN_FALLIDO, null, null, ip, "PERFIL_INVALIDO");
             return credencialesInvalidas();
         }
         String usuarioAuditado = USERNAME_PATTERN.matcher(username).matches() ? username : "INVALIDO";

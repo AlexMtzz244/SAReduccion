@@ -18,7 +18,7 @@
   <springProperty scope="context" name="LOG_DIR" source="sar.logging.dir" defaultValue="logs"/>
 
   <property name="SAR_PATTERN"
-            value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} level=%-5level corr=%X{correlationId:--} ip=%X{clientIp:--} thread=%thread logger=%logger{40} msg=&quot;%mmsg&quot;%n%ex"/>
+            value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} level=%-5level corr=%X{correlationId:--} ip=%X{clientIp:--} thread=%thread logger=%logger{40} msg=&quot;%mmsg&quot;%nopex%n"/>
 
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>

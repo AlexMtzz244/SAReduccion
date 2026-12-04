@@ -49,8 +49,20 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    void logoutWithoutSessionIsIdempotent() throws Exception {
+    void logoutWithoutSessionAndCsrfIsForbidden() throws Exception {
         mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("CSRF_INVALID"));
+    }
+
+    @Test
+    void logoutWithAnonymousSessionAndCsrfIsIdempotent() throws Exception {
+        MvcResult me = mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andReturn();
+        MockHttpSession session = (MockHttpSession) me.getRequest().getSession(false);
+        assertNotNull(session);
+        mockMvc.perform(post("/api/auth/logout").session(session).header(CSRF_HEADER, readCsrfToken(me)))
                 .andExpect(status().isNoContent());
     }
 

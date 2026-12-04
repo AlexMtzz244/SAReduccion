@@ -1,5 +1,6 @@
 package com.itt.sareduccion.service;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -10,7 +11,9 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.itt.sareduccion.model.ConvocatoriaAdmin;
 import com.itt.sareduccion.model.DeduccionAdmin;
@@ -180,6 +183,7 @@ public class SolicitudAdminService {
      */
     public void aprobar(String idAdministrador, long idSolicitud, Long idMontoInscripcion,
             Long idMontoReinscripcion, String comentario) {
+        validarLongitudComentario(comentario);
         String motivo = comentario == null || comentario.trim().isEmpty() ? null : comentario.trim();
         SolicitudAdmin solicitud;
         try {
@@ -222,6 +226,7 @@ public class SolicitudAdminService {
     }
 
     public void rechazar(String idAdministrador, long idSolicitud, String comentario) {
+        validarLongitudComentario(comentario);
         if (comentario == null || comentario.trim().isEmpty()) {
             throw rechazo("RECHAZAR", idSolicitud, idAdministrador,
                     "El comentario es obligatorio para rechazar o solicitar correccion");
@@ -240,6 +245,7 @@ public class SolicitudAdminService {
      * El comentario es opcional: si se captura, queda en el historial.
      */
     public void cancelarDeduccion(String idAdministrador, long idDeduccion, String comentario) {
+        validarLongitudComentario(comentario);
         final String operacion = "CANCELAR_DEDUCCION";
         String motivo = comentario == null || comentario.trim().isEmpty() ? null : comentario.trim();
         DeduccionAdmin deduccion;
@@ -271,6 +277,7 @@ public class SolicitudAdminService {
     }
 
     public void aplicarDeduccion(String idAdministrador, long idDeduccion, String comentario) {
+        validarLongitudComentario(comentario);
         final String operacion = "APLICAR_DEDUCCION";
         DeduccionAdmin deduccion;
         try {
@@ -294,6 +301,13 @@ public class SolicitudAdminService {
                 idDeduccion, deduccion.getIdSolicitud(), admin(idAdministrador));
         notificacionService.avisarCambio(idAdministrador, deduccion.getIdSolicitud(),
                 NotificacionService.Evento.APLICACION, comentario);
+    }
+
+    private static void validarLongitudComentario(String comentario) {
+        if (comentario != null && comentario.getBytes(StandardCharsets.UTF_8).length > 500) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El comentario debe tener máximo 500 bytes en UTF-8.");
+        }
     }
 
     public List<DeduccionAdmin> listarDeducciones(String idAdministrador, Integer estatus) {

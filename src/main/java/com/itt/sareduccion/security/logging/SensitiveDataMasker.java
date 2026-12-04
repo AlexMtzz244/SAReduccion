@@ -17,6 +17,8 @@ public final class SensitiveDataMasker {
     private static final Pattern EMAIL = Pattern.compile(
             "\\b([A-Za-z0-9])[A-Za-z0-9._%+-]*@([A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+)\\b");
 
+    private static final Pattern CONTROLS = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
+
     private SensitiveDataMasker() {
     }
 
@@ -27,7 +29,11 @@ public final class SensitiveDataMasker {
         String masked = KEY_VALUE.matcher(message).replaceAll("$1$2****");
         masked = CURP.matcher(masked).replaceAll("$1**************");
         masked = EMAIL.matcher(masked).replaceAll("$1***@$2");
-        return masked;
+        return neutralizeControls(masked);
+    }
+
+    public static String neutralizeControls(String value) {
+        return value == null ? null : CONTROLS.matcher(value).replaceAll(" ");
     }
 
     /** {@code alumno@toluca.tecnm.mx -> a***@toluca.tecnm.mx}. */

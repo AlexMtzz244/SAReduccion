@@ -31,15 +31,18 @@ public class SecurityAuditService {
     }
 
     public void registrar(SecurityEvent evento, String identificador, String perfil, String ip, String detalle) {
-        String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
-        String perfilSeguro = perfil == null ? PERFIL_DESCONOCIDO : perfil;
+        String correlationId = SensitiveDataMasker.neutralizeControls(MDC.get(CorrelationIdFilter.MDC_KEY));
+        String perfilSeguro = perfil == null ? PERFIL_DESCONOCIDO : SensitiveDataMasker.neutralizeControls(perfil);
+        String usuarioSeguro = SensitiveDataMasker.neutralizeControls(identificador);
+        String ipSegura = SensitiveDataMasker.neutralizeControls(ip);
+        String detalleSeguro = SensitiveDataMasker.mask(detalle);
         LOG.info("evento={} perfil={} usuario={} ip={} detalle={}", evento, perfilSeguro,
-                SensitiveDataMasker.identifier(identificador), ip, detalle == null ? "-" : detalle);
+                SensitiveDataMasker.identifier(usuarioSeguro), ipSegura, detalleSeguro == null ? "-" : detalleSeguro);
         if (!databaseEnabled) {
             return;
         }
         try {
-            repository.registrarEvento(identificador, perfilSeguro, ip, evento.name(), detalle, correlationId);
+            repository.registrarEvento(usuarioSeguro, perfilSeguro, ipSegura, evento.name(), detalleSeguro, correlationId);
         } catch (RuntimeException exception) {
             LOG.error("No se pudo registrar la auditoria de {} en Oracle", evento, exception);
         }

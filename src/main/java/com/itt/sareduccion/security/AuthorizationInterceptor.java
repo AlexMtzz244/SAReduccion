@@ -10,6 +10,7 @@ import javax.servlet.http.HttpSession;
 
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
 
 import com.itt.sareduccion.auth.AuthRole;
 import com.itt.sareduccion.auth.SessionAttributes;
@@ -63,14 +64,20 @@ public class AuthorizationInterceptor implements HandlerInterceptor {
         }
 
         if (isMutating(method) && !SessionAttributes.validCsrf(session, suppliedCsrf(request))) {
+            auditService.registrar(SecurityEvent.ACCESO_DENEGADO,
+                    principal == null ? null : principal.getIdentity(),
+                    principal == null ? null : principal.getRole().getPerfil(),
+                    request.getRemoteAddr(), "CSRF_INVALIDO");
             SecurityResponses.write(response, HttpServletResponse.SC_FORBIDDEN, SecurityResponses.CSRF_INVALID,
                     "Solicitud no válida. Recargue la página e intente de nuevo.", null);
             return false;
         }
 
         if (principal != null && requiredRoles != null && !requiredRoles.contains(principal.getRole())) {
+            Object routePattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
             auditService.registrar(SecurityEvent.ACCESO_DENEGADO, principal.getIdentity(),
-                    principal.getRole().getPerfil(), request.getRemoteAddr(), method + " " + path);
+                    principal.getRole().getPerfil(), request.getRemoteAddr(),
+                    routePattern == null ? "ROL_NO_AUTORIZADO" : method + " " + routePattern);
             SecurityResponses.write(response, HttpServletResponse.SC_FORBIDDEN, SecurityResponses.ACCESS_DENIED,
                     "No tiene permiso para realizar esta operación.", homePath(principal.getRole()));
             return false;

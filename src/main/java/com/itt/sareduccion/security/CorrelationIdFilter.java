@@ -15,6 +15,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.itt.sareduccion.security.logging.SensitiveDataMasker;
+
 /**
  * Asigna a cada peticion un identificador de correlacion y lo publica en el
  * MDC de SLF4J (clave {@code correlationId}) y en la cabecera de respuesta
@@ -39,7 +41,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
             correlationId = UUID.randomUUID().toString();
         }
         MDC.put(MDC_KEY, correlationId);
-        MDC.put(MDC_CLIENT_IP, request.getRemoteAddr());
+        MDC.put(MDC_CLIENT_IP, SensitiveDataMasker.neutralizeControls(request.getRemoteAddr()));
         response.setHeader(HEADER, correlationId);
         try {
             chain.doFilter(request, response);

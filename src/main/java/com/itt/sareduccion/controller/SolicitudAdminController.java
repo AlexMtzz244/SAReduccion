@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.itt.sareduccion.auth.AuthRole;
 import com.itt.sareduccion.auth.SessionAttributes;
@@ -242,6 +243,11 @@ public class SolicitudAdminController {
         }
         solicitudAdminService.aplicarDeduccion(principal.getIdentity(), id, body == null ? null : body.getComentario());
         return ResponseEntity.ok(mensaje("Deduccion aplicada correctamente."));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> estadoHttp(ResponseStatusException exception) {
+        return ResponseEntity.status(exception.getStatus()).body(new ErrorResponse(exception.getReason()));
     }
 
     @ExceptionHandler(ReglaNegocioException.class)

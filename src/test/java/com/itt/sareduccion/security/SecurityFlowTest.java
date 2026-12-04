@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -141,6 +142,8 @@ class SecurityFlowTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("CSRF_INVALID"));
         verify(authenticationService, never()).authenticate(anyString(), anyString());
+        verify(auditService).registrar(eq(SecurityEvent.ACCESO_DENEGADO), isNull(), isNull(), any(),
+                eq("CSRF_INVALIDO"));
     }
 
     @Test
@@ -216,6 +219,20 @@ class SecurityFlowTest {
     }
 
     @Test
+    void perfilInvalidoSeAuditaConUnMotivoFijo() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        mockMvc.perform(post("/api/auth/login").session(session)
+                .header(CSRF_HEADER, SessionAttributes.csrfToken(session))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json("username", "SA01", "perfil", "OTRO")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("INVALID_CREDENTIALS"));
+        verify(authenticationService, never()).authenticate(anyString(), anyString());
+        verify(auditService).registrar(eq(SecurityEvent.LOGIN_FALLIDO), isNull(), isNull(), any(),
+                eq("PERFIL_INVALIDO"));
+    }
+
+    @Test
     void cuentaDeOtroPerfilNoEntraPorElFormularioEquivocado() throws Exception {
         MockHttpSession session = new MockHttpSession();
         String captcha = resolverCaptcha(session);
@@ -273,7 +290,7 @@ class SecurityFlowTest {
     void rolSinPermisoRecibeAccesoDenegado() throws Exception {
         MockHttpSession estudiante = sesionDe(new AuthenticatedPrincipal("ALU_21281181", "21281181",
                 AuthRole.STUDENT));
-        mockMvc.perform(get("/api/admin/probe").session(estudiante))
+        mockMvc.perform(get("/api/admin/probe/123").session(estudiante))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("ACCESS_DENIED"))
                 .andExpect(jsonPath("$.redirect").value("/solicitante/panel-estatus.html"));
@@ -284,7 +301,7 @@ class SecurityFlowTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/aspirante/probe").session(estudiante)).andExpect(status().isForbidden());
         verify(auditService).registrar(eq(SecurityEvent.ACCESO_DENEGADO), eq("21281181"), eq("ESTUDIANTE"), any(),
-                eq("GET /api/admin/probe"));
+                eq("GET /api/admin/probe/{id}"));
         verify(auditService).registrar(eq(SecurityEvent.ACCESO_DENEGADO), eq("21281181"), eq("ESTUDIANTE"), any(),
                 eq("POST /api/notificaciones/probe"));
     }
@@ -616,7 +633,7 @@ class SecurityFlowTest {
     @RestController
     static class ProbeController {
 
-        @GetMapping({"/api/admin/probe", "/api/estudiante/probe", "/api/aspirante/probe",
+        @GetMapping({"/api/admin/probe", "/api/admin/probe/{id}", "/api/estudiante/probe", "/api/aspirante/probe",
                 "/api/solicitante/probe", "/api/solicitudes/probe", "/api/otro-modulo/probe"})
         public String leer() {
             return "ok";

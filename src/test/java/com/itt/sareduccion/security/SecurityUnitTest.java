@@ -164,6 +164,8 @@ class SecurityUnitTest {
         assertTrue(IpAddresses.pertenece("172.20.0.1", IpAddresses.parseRangos("172.16.0.0/12")));
         assertFalse(IpAddresses.pertenece("172.32.0.1", IpAddresses.parseRangos("172.16.0.0/12")));
         assertTrue(IpAddresses.parseRangos("").isEmpty());
+        assertTrue(IpAddresses.parseRangos("   # comentario").isEmpty());
+        assertEquals(1, IpAddresses.parseRangos("  , # comentario, 10.0.0.7").size());
         assertThrows(IllegalArgumentException.class, () -> IpAddresses.parseRangos("10.0.0.0/33"));
         assertThrows(IllegalArgumentException.class, () -> IpAddresses.parseRangos("no-es-ip"));
     }
@@ -231,6 +233,7 @@ class SecurityUnitTest {
         assertEquals("a j***@toluca.tecnm.mx", SensitiveDataMasker.mask("a juan.perez@toluca.tecnm.mx"));
         assertEquals("Contraseña: ****, CSRF=****", SensitiveDataMasker.mask("Contraseña: hola123, CSRF=xyz"));
         assertEquals("mensaje normal sin datos", SensitiveDataMasker.mask("mensaje normal sin datos"));
+        assertEquals("a     b", SensitiveDataMasker.mask("a\r\n\t\u001b\u2028b"));
         assertEquals("******81", SensitiveDataMasker.identifier("21281181"));
         assertEquals("j***@example.com", SensitiveDataMasker.email("juan@example.com"));
         assertNull(SensitiveDataMasker.mask(null));

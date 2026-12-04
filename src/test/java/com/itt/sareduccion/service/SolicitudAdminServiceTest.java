@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -18,9 +19,13 @@ import java.util.Collections;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.itt.sareduccion.model.DeduccionAdmin;
 import com.itt.sareduccion.model.HistorialDeduccionAdmin;
@@ -48,6 +53,30 @@ class SolicitudAdminServiceTest {
         repository = mock(AdministradorRepository.class);
         notificacionService = mock(NotificacionService.class);
         service = new SolicitudAdminService(repository, notificacionService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a", "á"})
+    void rechazaComentariosQueRebasan500BytesAntesDeConsultarOracle(String caracter) {
+        int repeticiones = "a".equals(caracter) ? 501 : 251;
+        String comentario = String.join("", Collections.nCopies(repeticiones, caracter));
+
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.aprobar("SA01", 10L, null, null, comentario)).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.rechazar("SA01", 10L, comentario)).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.cancelarDeduccion("SA01", 5L, comentario)).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.aplicarDeduccion("SA01", 5L, comentario)).getStatus());
+        verifyNoInteractions(repository, notificacionService);
+    }
+
+    @Test
+    void aceptaComentarioDeExactamente500Bytes() {
+        String comentario = String.join("", Collections.nCopies(250, "á"));
+        service.rechazar("SA01", 10L, comentario);
+        verify(repository).rechazarSolicitud("SA01", 10L, comentario);
     }
 
     @Test

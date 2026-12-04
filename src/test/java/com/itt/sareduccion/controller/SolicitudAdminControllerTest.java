@@ -20,11 +20,13 @@ import java.util.Collections;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.itt.sareduccion.auth.ApplicantPrincipal;
 import com.itt.sareduccion.auth.AuthRole;
@@ -72,6 +74,19 @@ class SolicitudAdminControllerTest {
         soloControlador = MockMvcBuilders.standaloneSetup(new SolicitudAdminController(servicio))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
+    }
+
+    @Test
+    void comentarioQueExcedeElLimiteDevuelve400ConMensaje() throws Exception {
+        MockHttpSession admin = sesion(new AuthenticatedPrincipal(ADMIN_ID, ADMIN_ID, AuthRole.ADMIN));
+        String mensaje = "El comentario debe tener máximo 500 bytes en UTF-8.";
+        doThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, mensaje))
+                .when(servicio).rechazar(ADMIN_ID, 10L, "motivo");
+        mvc.perform(conCsrf(put("/api/solicitudes/10/rechazar"), admin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"comentario\":\"motivo\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(mensaje));
     }
 
     /* ── No autorizadas ─────────────────────────────────────────────── */
