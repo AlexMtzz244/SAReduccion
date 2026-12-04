@@ -172,7 +172,7 @@ const AuthSession = {
    * en caso contrario redirige y devuelve false.
    * @param {string|string[]} expectedRole
    */
-  async requireRole(expectedRole, loginPath) {
+  async requireRole(expectedRole, loginPath, alertId) {
     // Devuelve la sesión (no un booleano): PanelSolicitante la usa después.
     if (window.ITTSecurity) {
       return await window.ITTSecurity.protegerPagina(expectedRole, { login: loginPath }) || false;
@@ -190,7 +190,14 @@ const AuthSession = {
       }
       return session;
     } catch (error) {
-      window.location.replace(loginPath);
+      if (error.status === 401) {
+        window.location.replace(loginPath);
+      } else {
+        const message = error.status >= 500 || !error.status
+          ? 'No se pudo contactar el servicio de autenticación. Verifique su conexión e intente nuevamente.'
+          : 'No se pudo verificar la sesión. Intente nuevamente.';
+        Alerta.mostrar(alertId, 'error', message);
+      }
       return false;
     }
   },
@@ -815,7 +822,7 @@ const PanelSolicitante = {
 
   async init() {
     if (!document.getElementById('lista-solicitudes')) return;
-    const session = await AuthSession.requireRole(this.rolPorPagina[document.body.id], 'login.html');
+    const session = await AuthSession.requireRole(this.rolPorPagina[document.body.id], 'login.html', 'alerta-panel');
     if (!session) return;
     AuthSession.bindLogout('login.html', 'alerta-panel');
     SesionInactividad.iniciar('login.html');

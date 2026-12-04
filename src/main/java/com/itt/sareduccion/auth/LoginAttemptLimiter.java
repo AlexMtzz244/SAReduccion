@@ -92,19 +92,29 @@ public class LoginAttemptLimiter {
         return Math.max(1L, (windowMillis - elapsed + 999L) / 1000L);
     }
 
-    public void recordFailure(String key) {
+    /**
+     * Registra un fallo de la clave.
+     *
+     * @return {@code true} si este fallo alcanzo el umbral y provoco el
+     *         bloqueo temporal (solo en ese fallo, no en los siguientes).
+     */
+    public boolean recordFailure(String key) {
         final long now = clock.getAsLong();
+        final int limit = limitFor(key);
+        final boolean[] reachedLimit = {false};
         attempts.compute(key, (k, existing) -> {
             Attempt attempt = existing;
             if (attempt == null || now - attempt.windowStart >= windowMillis) {
                 attempt = new Attempt(now);
             }
             attempt.count++;
+            reachedLimit[0] = attempt.count == limit;
             return attempt;
         });
         if (attempts.size() > PURGE_THRESHOLD) {
             attempts.values().removeIf(attempt -> now - attempt.windowStart >= windowMillis);
         }
+        return reachedLimit[0];
     }
 
     public void reset(String key) {

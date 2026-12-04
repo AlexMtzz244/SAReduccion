@@ -14,7 +14,8 @@ const ListadoConvocatorias = {
     const autorizado = await AuthSession.requireRole(
       'ADMIN',
       'login.html',
-      '/solicitante/login.html'
+      '/solicitante/login.html',
+      'alertaListado'
     );
 
     if (!autorizado) return;
