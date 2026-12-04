@@ -1062,8 +1062,6 @@ const PanelAdmin = {
     document.getElementById('btn-rechazar')?.addEventListener('click', () => this.solicitarCorreccion());
     document.getElementById('btn-reautorizar')?.addEventListener('click', () => this.reautorizar());
     document.getElementById('btn-cancelar-deduccion')?.addEventListener('click', () => this.cancelarDeduccion());
-    document.getElementById('agregar-comentario')?.addEventListener('change', () => this.alternarComentario());
-    document.getElementById('correo-plantilla')?.addEventListener('change', () => this.actualizarVistaCorreo());
     document.getElementById('comentario-correccion')?.addEventListener('input', () => {
       const campo = document.getElementById('comentario-correccion');
       campo.setCustomValidity('');
@@ -1072,8 +1070,7 @@ const PanelAdmin = {
       this.actualizarVistaCorreo();
     });
     document.getElementById('confirmar-decision-correo')?.addEventListener('click', () => this.confirmarDecisionCorreo());
-    document.getElementById('btn-volver-decision-correo')?.addEventListener('click', () => this.cerrarEditorCorreo());
-    document.getElementById('form-notificacion')?.addEventListener('submit', (e) => Notificaciones.enviarManual(e));
+    document.getElementById('btn-cancelar-decision')?.addEventListener('click', () => this.cerrarEditorCorreo());
   },
 
   /* ── Muestra u oculta botones según el estatus de la solicitud ── */
@@ -1086,34 +1083,49 @@ const PanelAdmin = {
     if (!this._solicitudActual) return;
     this._decisionCorreo = { estado, accion };
     const obligatorio = estado === 'Rechazado';
-    const casilla = document.getElementById('agregar-comentario');
-    casilla.checked = obligatorio;
-    casilla.disabled = obligatorio;
-    document.getElementById('correo-plantilla').value = estado;
-    document.getElementById('titulo-decision-correo').textContent = 'Confirmar ' + estado.toLowerCase();
+    const campo = document.getElementById('comentario-correccion');
+    const grupo = document.getElementById('grupo-comentario');
+    const esAprobacion = accion === 'ejecutarAprobacion' || accion === 'ejecutarReautorizacion';
+    const titulo = obligatorio ? 'Confirmar rechazo'
+      : esAprobacion ? (accion === 'ejecutarReautorizacion' ? 'Confirmar reautorización' : 'Confirmar autorización')
+        : 'Confirmar cancelación';
+    const etiqueta = obligatorio ? 'Motivo del rechazo' : 'Comentario para el solicitante (opcional)';
+    const ayuda = obligatorio
+      ? 'El motivo será comunicado al solicitante y se incluirá en el aviso por correo.'
+      : 'Puedes agregar un comentario; se incluirá en el aviso si lo escribes.';
+
+    campo.value = '';
+    campo.required = obligatorio;
+    campo.setCustomValidity('');
+    campo.removeAttribute('aria-invalid');
+    grupo.hidden = false;
+    grupo.style.display = '';
+    document.getElementById('titulo-decision-correo').textContent = titulo;
+    document.getElementById('comentario-etiqueta').textContent = etiqueta;
+    document.getElementById('comentario-ayuda').textContent = ayuda;
+    document.getElementById('decision-editor-ayuda').textContent = 'Se intentará enviar el aviso al correo registrado del solicitante.';
+    const confirmar = document.getElementById('confirmar-decision-correo');
+    confirmar.textContent = titulo;
+    confirmar.classList.toggle('btn-rechazar', obligatorio);
+    confirmar.classList.toggle('btn-aprobar', !obligatorio);
+    document.getElementById('editor-decision-correo').classList.toggle('decision-form-card--rechazo', obligatorio);
+    document.getElementById('editor-decision-correo').classList.toggle('decision-form-card--autorizacion', !obligatorio);
     document.getElementById('editor-decision-correo').hidden = false;
     document.querySelector('.decision-acciones').hidden = true;
-    this.alternarComentario();
-    document.getElementById('editor-decision-correo').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  },
-
-  alternarComentario() {
-    const mostrar = document.getElementById('agregar-comentario').checked;
-    const campo = document.getElementById('comentario-correccion');
-    document.getElementById('grupo-comentario').hidden = !mostrar;
-    document.getElementById('grupo-comentario').style.display = mostrar ? '' : 'none';
-    campo.required = this._decisionCorreo?.estado === 'Rechazado';
-    if (!mostrar) campo.value = '';
+    const vista = document.getElementById('vista-previa-correo');
+    vista.hidden = false;
+    vista.open = true;
     this.actualizarVistaCorreo();
+    document.getElementById('editor-decision-correo').scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
 
   cerrarEditorCorreo() {
     this._decisionCorreo = null;
     document.getElementById('editor-decision-correo').hidden = true;
     document.querySelector('.decision-acciones').hidden = false;
-    const casilla = document.getElementById('agregar-comentario');
-    casilla.checked = false;
-    casilla.disabled = false;
+    const vista = document.getElementById('vista-previa-correo');
+    vista.hidden = true;
+    vista.open = false;
     const campo = document.getElementById('comentario-correccion');
     campo.value = '';
     campo.required = false;
@@ -1164,38 +1176,22 @@ const PanelAdmin = {
     area.setAttribute('aria-busy', String(ocupado));
     document.querySelectorAll(
       '#area-decision button, #editor-decision-correo button, #editor-decision-correo input, ' +
-      '#editor-decision-correo textarea, #correo-plantilla'
+      '#editor-decision-correo textarea'
     )
       .forEach(control => { control.disabled = ocupado; });
     document.getElementById('decision-progreso').textContent = ocupado ? 'Guardando decisión…' : '';
   },
 
   prepararVistaCorreo(solicitud) {
-    const estados = {
-      PENDIENTE: ['Autorizado', 'Rechazado'],
-      AUTORIZADO: ['Autorizado', 'Cancelado'],
-      CANCELADO: ['Cancelado', 'Autorizado'],
-      RECHAZADO: ['Rechazado'],
-      APLICADO: ['Aplicado'],
-    }[solicitud.estatus] || [];
-    const selector = document.getElementById('correo-plantilla');
-    selector.replaceChildren(...estados.map(estado => {
-      const opcion = document.createElement('option');
-      opcion.value = estado;
-      opcion.textContent = estado;
-      return opcion;
-    }));
     const vista = document.getElementById('vista-previa-correo');
-    vista.hidden = estados.length === 0;
+    vista.hidden = true;
     vista.open = false;
-    document.getElementById('selector-plantilla-correo').hidden = estados.length < 2;
-    this.actualizarVistaCorreo();
   },
 
   actualizarVistaCorreo() {
     const solicitud = this._solicitudActual;
-    if (!solicitud) return;
-    const estado = this._decisionCorreo?.estado || document.getElementById('correo-plantilla').value;
+    const estado = this._decisionCorreo?.estado;
+    if (!solicitud || !estado) return;
     const textos = {
       Autorizado: 'Tu solicitud fue aprobada.',
       Rechazado: 'Tu solicitud fue rechazada.',
@@ -1204,22 +1200,9 @@ const PanelAdmin = {
     };
     const campo = document.getElementById('comentario-correccion');
     document.getElementById('comentario-contador').textContent = campo.value.length + ' / 500';
-    const esRegistrado = estado.toUpperCase() === solicitud.estatus;
-    const movimientos = (solicitud.historial || []).map((item, indice) => ({ ...item, indice }))
-      .filter(item => item.estatus === solicitud.estatus)
-      .sort((a, b) => {
-        const fechaA = Date.parse(a.fecha);
-        const fechaB = Date.parse(b.fecha);
-        return Number.isFinite(fechaA) && Number.isFinite(fechaB)
-          ? fechaB - fechaA || b.indice - a.indice : b.indice - a.indice;
-      });
-    // Aplicado no persiste el comentario del correo; no reconstruirlo con el texto del sistema.
-    const comentario = esRegistrado
-      ? (solicitud.estatus === 'APLICADO' ? '' : movimientos[0]?.comentario || '')
-      : campo.value.trim();
-    document.getElementById('correo-preview-ayuda').textContent = esRegistrado
-      ? 'Plantilla del estado registrado. Consulte el historial para ver las observaciones guardadas.'
-      : 'Así se preparará el aviso al registrar esta decisión. El envío se inicia desde los botones de decisión.';
+    const comentario = campo.value.trim();
+    document.getElementById('correo-preview-ayuda').textContent =
+      'Así se preparará el aviso que se intentará enviar al registrar esta decisión.';
     document.getElementById('correo-asunto').textContent = 'Solicitud ' + solicitud.idSolicitud;
     document.getElementById('correo-estado').textContent = estado;
     document.getElementById('correo-estado-resumen').textContent = estado;
@@ -1266,13 +1249,13 @@ const PanelAdmin = {
     this._decisionCorreo = null;
     const editor = document.getElementById('editor-decision-correo');
     const acciones = document.querySelector('.decision-acciones');
-    const casilla = document.getElementById('agregar-comentario');
     const grupo = document.getElementById('grupo-comentario');
     if (editor) editor.hidden = true;
     if (acciones) acciones.hidden = false;
-    if (casilla) {
-      casilla.checked = false;
-      casilla.disabled = false;
+    const vistaCorreo = document.getElementById('vista-previa-correo');
+    if (vistaCorreo) {
+      vistaCorreo.hidden = true;
+      vistaCorreo.open = false;
     }
     if (grupo) {
       grupo.hidden = true;

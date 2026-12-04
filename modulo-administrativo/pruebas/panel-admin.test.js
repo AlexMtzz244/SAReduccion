@@ -267,20 +267,19 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
 
   await abrirDetalle(101);
   ok(doc.querySelectorAll('#editor-decision-correo textarea').length === 1
-    && doc.getElementById('agregar-comentario') && doc.getElementById('form-notificacion')
+    && !doc.getElementById('agregar-comentario') && !doc.getElementById('form-notificacion')
     && doc.getElementById('confirmar-decision-correo')
-    && !doc.getElementById('btn-aplicar-deduccion'), 'editor de decisión y aviso manual disponibles, sin acción Aplicar');
+    && !doc.getElementById('btn-aplicar-deduccion'), 'modal conserva las acciones existentes, sin acción Aplicar ni aviso manual');
   ok(!doc.getElementById('area-decision').hidden && !doc.getElementById('comentario-correccion').disabled
-    && !doc.getElementById('vista-previa-correo').open, 'comentario disponible y vista previa plegada al abrir');
-  const selectorCorreo = doc.getElementById('correo-plantilla');
-  selectorCorreo.value = 'Rechazado';
-  selectorCorreo.dispatchEvent(new w.Event('change'));
-  ok(txt(doc.getElementById('correo-estado')) === 'Rechazado' && escrituras().length === 0,
-    'consultar la plantilla de rechazo no modifica el tramite ni envia correo');
+    && doc.getElementById('vista-previa-correo').hidden
+    && doc.getElementById('editor-decision-correo').hidden,
+  'al abrir la solicitud solo se muestran las acciones y la vista previa permanece oculta');
   doc.getElementById('btn-rechazar').click();
   ok(!reqs.some(r => r.url.endsWith('/rechazar'))
     && !doc.getElementById('editor-decision-correo').hidden
-    && doc.getElementById('comentario-correccion').required,
+    && doc.getElementById('comentario-correccion').required
+    && txt(doc.getElementById('comentario-etiqueta')) === 'Motivo del rechazo'
+    && !doc.getElementById('vista-previa-correo').hidden,
   'rechazar abre el editor y exige el motivo antes de llamar a la API');
   doc.getElementById('confirmar-decision-correo').click();
   ok(!reqs.some(r => r.url.endsWith('/rechazar'))
@@ -298,6 +297,24 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   'un clic rechaza con CSRF y el comentario completo, sin confirmacion extra');
 
   await abrirDetalle(101);
+  doc.getElementById('btn-rechazar').click();
+  doc.getElementById('btn-cancelar-decision').click();
+  ok(doc.getElementById('modal-detalle').classList.contains('activo')
+    && doc.getElementById('editor-decision-correo').hidden
+    && doc.getElementById('vista-previa-correo').hidden
+    && !doc.querySelector('.decision-acciones').hidden,
+  'cancelar rechazo regresa a las acciones sin cerrar el modal');
+  doc.getElementById('btn-aprobar').click();
+  ok(txt(doc.getElementById('titulo-decision-correo')) === 'Confirmar autorización'
+    && txt(doc.getElementById('correo-estado')) === 'Autorizado'
+    && !doc.getElementById('vista-previa-correo').hidden,
+  'aceptar muestra únicamente la confirmación y la vista previa de autorización');
+  doc.getElementById('btn-cancelar-decision').click();
+  ok(doc.getElementById('modal-detalle').classList.contains('activo')
+    && doc.getElementById('editor-decision-correo').hidden
+    && doc.getElementById('vista-previa-correo').hidden
+    && !doc.querySelector('.decision-acciones').hidden,
+  'cancelar autorización regresa a las acciones sin cerrar el modal');
   retenerAprobacion = true;
   doc.getElementById('btn-aprobar').click();
   doc.getElementById('confirmar-decision-correo').click();
@@ -319,7 +336,6 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
 
   await abrirDetalle(101);
   doc.getElementById('btn-aprobar').click();
-  doc.getElementById('agregar-comentario').click();
   comentar('  Documentacion revisada  ');
   doc.getElementById('confirmar-decision-correo').click();
   await terminarDecision();
@@ -329,7 +345,6 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
 
   await abrirDetalle(101);
   doc.getElementById('btn-aprobar').click();
-  doc.getElementById('agregar-comentario').click();
   comentar('Comentario que debe conservarse');
   fallarDecision = true;
   doc.getElementById('confirmar-decision-correo').click();
@@ -341,7 +356,6 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   'un fallo de guardado conserva el comentario, muestra el error y permite reintentar');
   fallarDecision = false;
   doc.getElementById('btn-aprobar').click();
-  doc.getElementById('agregar-comentario').click();
   comentar('x'.repeat(501));
   const antesDelLimite = escrituras().length;
   doc.getElementById('confirmar-decision-correo').click();
@@ -363,37 +377,26 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
   ];
   const antesDeConsultar = escrituras().length;
   await abrirDetalle(101);
-  ok(doc.getElementById('area-decision').hidden && !doc.getElementById('vista-previa-correo').hidden
-    && txt(doc.getElementById('correo-estado')) === 'Rechazado'
-    && txt(doc.getElementById('correo-texto')) === 'Tu solicitud fue rechazada.',
-  'una solicitud ya rechazada conserva su plantilla sin habilitar decisiones invalidas');
-  ok(txt(doc.getElementById('correo-comentario')) === 'Motivo vigente <b>sin HTML</b>'
-    && !doc.querySelector('#correo-comentario b') && escrituras().length === antesDeConsultar,
-  'la plantilla recupera el ultimo motivo del historial de forma segura y sin reenviarlo');
+  ok(doc.getElementById('area-decision').hidden && doc.getElementById('vista-previa-correo').hidden
+    && escrituras().length === antesDeConsultar,
+  'una solicitud ya rechazada no habilita decisiones ni muestra una vista previa');
   doc.querySelector('#modal-detalle [data-cerrar-detalle]').click();
   primerCaso.estatus = 'APLICADO';
   primerCaso.historial = [{ estatus: 'APLICADO', fecha: '2026-11-20T10:00:00', comentario: 'Deduccion aplicada' }];
   await abrirDetalle(101);
-  ok(doc.getElementById('area-decision').hidden && txt(doc.getElementById('correo-estado')) === 'Aplicado'
-    && txt(doc.getElementById('correo-texto')) === 'La deducción de tu solicitud fue aplicada.'
-    && doc.getElementById('correo-comentario-bloque').hidden && escrituras().length === antesDeConsultar,
-  'consultar Aplicado muestra la plantilla sin inventar un comentario de correo ni reenviar');
+  ok(doc.getElementById('area-decision').hidden && doc.getElementById('vista-previa-correo').hidden
+    && escrituras().length === antesDeConsultar,
+  'una solicitud aplicada no habilita decisiones ni muestra una vista previa');
   doc.querySelector('#modal-detalle [data-cerrar-detalle]').click();
   primerCaso.estatus = 'PENDIENTE';
 
   await abrirDetalle(102);
   ok(doc.getElementById('comentario-correccion').value === ''
     && txt(doc.getElementById('comentario-contador')) === '0 / 500'
-    && txt(doc.getElementById('correo-comentario')) === 'OK'
-    && ![...selectorCorreo.options].some(opcion => opcion.value === 'Aplicado'),
-  'al cambiar de solicitud no arrastra el comentario y muestra su propio historial');
-  selectorCorreo.value = 'Cancelado';
-  selectorCorreo.dispatchEvent(new w.Event('change'));
-  ok(txt(doc.getElementById('correo-texto')) === 'La deducción de tu solicitud fue cancelada.'
-    && doc.getElementById('correo-comentario-bloque').hidden, 'cancelacion tiene plantilla propia sin comentario obligatorio');
+    && doc.getElementById('vista-previa-correo').hidden,
+  'al cambiar de solicitud no arrastra el comentario y mantiene la vista previa oculta');
   ok(!doc.getElementById('btn-aplicar-deduccion'), 'panel no muestra el boton Aplicar deduccion');
   doc.getElementById('btn-cancelar-deduccion').click();
-  doc.getElementById('agregar-comentario').click();
   comentar('Cancelada hoy');
   doc.getElementById('confirmar-decision-correo').click();
   await espera(() => reqs.some(r => r.url === '/api/deducciones/55/cancelar'));
@@ -418,10 +421,8 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : null);
     'ninguna decision dispara un segundo correo mediante el endpoint manual');
 
   await abrirDetalle(101);
-  doc.getElementById('mensaje-notificacion').value = 'Aviso de prueba';
-  doc.getElementById('form-notificacion').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
-  await espera(() => txt(doc.querySelector('#form-notificacion [role="status"]')).includes('no tiene un correo disponible'));
-  ok(true, 'aviso manual muestra error 422 cuando no hay correo');
+  ok(!doc.getElementById('form-notificacion') && !doc.getElementById('mensaje-notificacion'),
+    'el modal no conserva un segundo mecanismo manual de envío');
   ok(t.errores.length === 0, 'panel admin sin errores JS');
 
   console.log('\n[2] Convocatorias admin (listado, filtros y edicion en <dialog>)');

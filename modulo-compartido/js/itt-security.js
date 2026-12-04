@@ -315,11 +315,11 @@
         ] },
       ],
       ADMIN: [
-        { titulo: 'Panel administrativo', href: '/administrativo/panel-admin.html' },
-        { titulo: 'Convocatorias', opciones: [
-          { titulo: 'Administrar convocatorias', href: '/administrativo/convocatorias-admin.html' },
-          { titulo: 'Crear o editar convocatoria', href: '/administrativo/convocatorias-crear-editar.html' },
-          { titulo: 'Historial de convocatorias', href: '/administrativo/historial-convocatorias.html' },
+        { titulo: 'Bandeja de solicitudes', href: '/administrativo/panel-admin.html', icono: 'fa fa-inbox' },
+        { titulo: 'Convocatorias', icono: 'fa fa-calendar', opciones: [
+          { titulo: 'Administrar convocatorias', href: '/administrativo/convocatorias-admin.html', icono: 'fa fa-list' },
+          { titulo: 'Crear o editar convocatoria', href: '/administrativo/convocatorias-crear-editar.html', icono: 'fa fa-plus' },
+          { titulo: 'Historial de convocatorias', href: '/administrativo/historial-convocatorias.html', icono: 'fa fa-history' },
         ] },
       ],
     },
@@ -375,12 +375,18 @@
         });
       }
 
+      function agregarContenido(el, icono, texto) {
+        if (icono) el.appendChild(crear('i', { 'class': icono, 'aria-hidden': 'true' }));
+        el.appendChild(global.document.createTextNode((icono ? ' ' : '') + texto));
+      }
+
       var barra = crear('div', { 'class': 'itt-nav__vistas' });
       vistas.forEach(function (vista) {
         var grupo = crear('div', { 'class': 'itt-nav__grupo' });
 
         if (!vista.opciones) {
-          var directo = crear('a', { href: vista.href, 'class': 'itt-nav__boton' }, vista.titulo);
+          var directo = crear('a', { href: vista.href, 'class': 'itt-nav__boton' });
+          agregarContenido(directo, vista.icono, vista.titulo);
           if (actual === vista.href) {
             directo.setAttribute('aria-current', 'page');
             directo.classList.add('itt-nav__boton--activo');
@@ -394,11 +400,13 @@
         var boton = crear('button', {
           type: 'button', 'class': 'itt-nav__boton', 'aria-haspopup': 'true',
           'aria-expanded': 'false', 'aria-controls': idMenu,
-        }, vista.titulo + ' ▾');
+        });
+        agregarContenido(boton, vista.icono, vista.titulo + ' ▾');
         var lista = crear('ul', { id: idMenu, 'class': 'itt-nav__menu', hidden: '' });
         vista.opciones.forEach(function (opcion) {
           var li = crear('li');
-          var enlace = crear('a', { href: opcion.href }, opcion.titulo);
+          var enlace = crear('a', { href: opcion.href });
+          agregarContenido(enlace, opcion.icono, opcion.titulo);
           if (actual === opcion.href) {
             enlace.setAttribute('aria-current', 'page');
             boton.classList.add('itt-nav__boton--activo');
@@ -422,7 +430,8 @@
 
       var usuario = crear('span', { 'class': 'itt-nav__usuario' },
         (this.etiquetas[datos.role] || datos.role) + ': ' + (datos.identity || datos.username || ''));
-      var salir = crear('button', { type: 'button', 'class': 'itt-nav__salir' }, 'Cerrar sesión');
+      var salir = crear('button', { type: 'button', 'class': 'itt-nav__salir' });
+      agregarContenido(salir, 'fa fa-sign-out', 'Cerrar sesión');
       salir.addEventListener('click', function () { logout(); });
       var cuenta = null;
       if (datos.role === 'ADMIN') {
@@ -430,7 +439,8 @@
         var cuentaBoton = crear('button', {
           type: 'button', 'class': 'itt-nav__boton itt-nav__cuenta-boton',
           'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': idCuenta,
-        }, (this.etiquetas[datos.role] || datos.role) + ': '
+        });
+        agregarContenido(cuentaBoton, 'fa fa-user-circle', (this.etiquetas[datos.role] || datos.role) + ': '
           + (datos.identity || datos.username || '') + ' ▾');
         var cuentaMenu = crear('ul', {
           id: idCuenta, 'class': 'itt-nav__menu itt-nav__cuenta-menu', hidden: '',
@@ -438,7 +448,8 @@
         var cuentaOpcion = crear('li');
         var salirMenu = crear('button', {
           type: 'button', 'class': 'itt-nav__menu-accion',
-        }, 'Cerrar sesión');
+        });
+        agregarContenido(salirMenu, 'fa fa-sign-out', 'Cerrar sesión');
         salirMenu.addEventListener('click', function () { logout(); });
         cuentaOpcion.appendChild(salirMenu);
         cuentaMenu.appendChild(cuentaOpcion);

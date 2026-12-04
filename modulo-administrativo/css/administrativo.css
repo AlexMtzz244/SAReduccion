@@ -277,6 +277,7 @@
   border: 1px solid var(--itt-gris-borde);
   border-radius: 8px;
   padding: 20px;
+  min-width: 0;
 }
 
 .decision-box .decision-titulo {
@@ -289,7 +290,9 @@
   gap: 8px;
 }
 
-#editor-decision-correo, #form-notificacion { margin-top: 16px; }
+.decision-form-card { margin-top: 16px; border-left: 4px solid var(--itt-azul); }
+.decision-form-card--autorizacion { border-left-color: var(--itt-verde); }
+.decision-form-card--rechazo { border-left-color: var(--itt-rojo); }
 
 .decision-acciones {
   display: flex;
@@ -455,7 +458,8 @@
 /* La regla "#pagina-panel-admin h3" (itt-base.css) pinta los titulos de azul y,
    por especificidad, ganaba a ".modal-header h3": quedaban azul sobre azul. */
 #pagina-panel-admin .modal-header h3 { color: var(--itt-blanco); }
-.modal-box--detalle { max-width: 680px; }
+.modal-box--detalle { width: min(680px, calc(100vw - 24px)); max-width: 680px; }
+.modal-box--detalle .modal-body { min-width: 0; overflow-x: hidden; }
 .modal-box--respuestas { max-width: 1000px; }
 .modal-box--confirmar { max-width: 420px; }
 .modal-body--scroll { max-height: 70vh; overflow-y: auto; }
@@ -475,38 +479,39 @@
 .decision-box[hidden], .correo-preview-wrap[hidden], .correo-selector[hidden], .decision-advertencia[hidden], #correo-comentario-bloque[hidden] { display: none !important; }
 .decision-ayuda { margin: 0 0 14px; color: var(--itt-texto-claro); font-size: .85rem; line-height: 1.6; }
 .decision-comentario { margin-bottom: 16px; }
-#editor-decision-correo, #form-notificacion { margin-top: 16px; }
+.decision-form-card .decision-titulo { margin-bottom: 12px; }
 .decision-comentario textarea { min-height: 96px; resize: vertical; }
+.decision-comentario textarea { width: 100%; min-width: 0; }
 .decision-comentario textarea[aria-invalid="true"] { border-color: var(--itt-rojo); }
 .decision-comentario-pie { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; color: var(--itt-texto-claro); font-size: .78rem; line-height: 1.5; }
 #comentario-contador { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .decision-acciones { display: flex; flex-wrap: wrap; gap: 10px; }
 .decision-acciones button { flex: 1 1 200px; justify-content: center; }
 .decision-acciones button:disabled { opacity: .65; cursor: wait; }
+.decision-form-acciones { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.decision-form-acciones button { min-width: 180px; justify-content: center; }
 .decision-advertencia { margin: 0 0 12px; padding: 9px 12px; border-left: 3px solid #b9770e; background: #fff8e8; color: #77520c; font-size: .84rem; }
 .decision-progreso { margin: 10px 0 0; font-size: .85rem; color: var(--itt-texto-claro); }
 .decision-progreso:empty { display: none; }
-.correo-preview-wrap { margin: 16px 0 0; border: 1px solid #dce5ed; border-radius: 6px; background: #fff; }
+.correo-preview-wrap { margin: 16px 0 0; border: 1px solid #dce5ed; border-radius: 6px; background: #fff; min-width: 0; }
 .correo-preview-wrap > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; cursor: pointer; font-weight: 600; color: var(--itt-azul); }
 .correo-preview-wrap > summary::before { content: '+'; font-size: 1.1rem; }
 .correo-preview-wrap[open] > summary::before { content: '−'; }
 .correo-preview-wrap > summary:focus-visible { outline: 2px solid var(--itt-azul); outline-offset: 2px; }
 .correo-estado-resumen { margin-left: auto; border-radius: 14px; background: #edf4f8; padding: 3px 10px; font-size: .76rem; }
 .correo-preview-contenido { padding: 0 16px 16px; }
-.correo-selector { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: .85rem; }
-.correo-selector label { margin: 0; white-space: nowrap; }
-.correo-selector select { max-width: 200px; }
 .correo-preview-card { border: 1px solid #dce5ed; border-radius: 8px; overflow: hidden; }
 .correo-preview-header { background: #193b65; color: #fff; padding: 18px; }
-.correo-preview-body { padding: 20px; }
+.correo-preview-body { padding: 20px; overflow-wrap: anywhere; }
 .correo-preview-comentario { background: #f2f6fa; padding: 16px; border-left: 4px solid #315e8c; }
 .correo-preview-comentario-texto { white-space: pre-wrap; }
 #pagina-panel-admin #correo-estado { color: #17665e; }
 #pagina-panel-admin .correo-preview-card--rechazado #correo-estado { color: #a32f35; }
 @media (max-width: 520px) {
   .decision-comentario-pie { flex-direction: column; gap: 3px; }
-  .correo-selector { align-items: stretch; flex-direction: column; gap: 6px; }
-  .correo-selector select { max-width: none; }
+  .decision-box { padding: 16px; }
+  .decision-form-acciones { align-items: stretch; flex-direction: column; }
+  .decision-form-acciones button { width: 100%; }
   .correo-preview-header, .correo-preview-body { padding: 16px; }
 }
 .respuestas-subtitulo { margin: 0 0 12px; font-size: .82rem; color: var(--itt-texto-claro); }
@@ -911,8 +916,6 @@ body > footer.footer-blue-itt {
 /* Algunas extensiones del navegador reservan espacio bajo el pie mediante
    padding/margen en body; sin ese espacio el pie vuelve al final del viewport. */
 body { padding-bottom: 0 !important; margin-bottom: 0 !important; }
-.notificacion-manual-box { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--itt-gris-borde); }
-.notificacion-manual-box [role="status"] { margin: 8px 0 0; font-size: .85rem; color: var(--itt-texto-claro); }
 
 /* Login administrativo ("Fondo portal admin"): tamaños del rediseño.
    Van en clases porque la CSP de nginx no permite estilos en línea. */
